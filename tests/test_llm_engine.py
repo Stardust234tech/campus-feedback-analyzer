@@ -1,13 +1,211 @@
 """Tests for Module 1: Local LLM Engine."""
 
+from __future__ import annotations
+
+import os
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import ollama
 import pytest
 
-from src.llm_engine import analyze_feedback
+from src.llm_engine import (
+    ASPECTS,
+    FeedbackAnalysis,
+    SENTIMENTS,
+    URGENCY_LEVELS,
+    analyze_feedback,
+)
 
 
-@pytest.mark.skip(reason="Module 1 not yet implemented")
-def test_analyze_feedback_placeholder():
-    """Placeholder test for Module 1 structured feedback analysis."""
-    result = analyze_feedback("The hostel Wi-Fi has been down for three days.")
-    assert isinstance(result, dict)
-    assert {"sentiment", "aspect", "urgency", "theme"}.issubset(result.keys())
+def _ollama_is_ready(model: str, host: str) -> bool:
+    """Return True if a local Ollama server is reachable and has the target model."""
+    try:
+        client = ollama.Client(host=host)
+        models_response = client.list()
+        available = [m.model for m in getattr(models_response, "models", [])]
+        return any(name == model or name.startswith(f"{model}:") for name in available)
+    except Exception:
+        return False
+
+
+def test_analyze_feedback_valid_english():
+    mock_client = MagicMock()
+    mock_client.chat.return_value = {
+        "message": {
+            "content": (
+                '{"sentiment": "Negative", "aspect": "Hostel", '
+                '"urgency": "High", "theme": "Restore hostel Wi-Fi quickly"}'
+            )
+        }
+    }
+
+    result = analyze_feedback(
+        "The hostel Wi-Fi has been down for three days.",
+        client=mock_client,
+    )
+
+    assert result == {
+        "sentiment": "Negative",
+        "aspect": "Hostel",
+        "urgency": "High",
+        "theme": "Restore hostel Wi-Fi quickly",
+    }
+    mock_client.chat.assert_called_once()
+    call_kwargs = mock_client.chat.call_args.kwargs
+    assert call_kwargs["format"] == FeedbackAnalysis.model_json_schema()
+    assert call_kwargs["options"] == {"temperature": 0.1}
+
+
+def test_analyze_feedback_normalizes_casing_and_fences():
+    mock_client = MagicMock()
+    mock_client.chat.return_value = {
+        "message": {
+            "content": (
+                "```json\n"
+                '{"sentiment": "positive", "aspect": "academics", '
+                '"urgency": "low", "theme": "  Praise   engaging   lectures  "}\n'
+                "```"
+            )
+        }
+    }
+
+    result = analyze_feedback("The new data structures lectures are super clear!", client=mock_client)
+
+    assert result == {
+        "sentiment": "Positive",
+        "aspect": "Academics",
+        "urgency": "Low",
+        "theme": "Praise engaging lectures",
+    }
+
+
+def test_analyze_feedback_supports_sdk_response_object():
+    mock_client = MagicMock()
+    mock_client.chat.return_value = SimpleNamespace(
+        message=SimpleNamespace(
+            content=(
+                '{"sentiment": "Neutral", "aspect": "Admin", '
+                '"urgency": "Medium", "theme": "Clarify exam registration deadline"}'
+            )
+        )
+    )
+
+    result = analyze_feedback("When does exam registration close?", client=mock_client)
+
+    assert result == {
+        "sentiment": "Neutral",
+        "aspect": "Admin",
+        "urgency": "Medium",
+        "theme": "Clarify exam registration deadline",
+    }
+
+
+def test_analyze_feedback_reads_env_config(monkeypatch):
+    monkeypatch.setenv("OLLAMA_MODEL", "qwen2.5:1.5b")
+    monkeypatch.setenv("OLLAMA_HOST", "http://127.0.0.1:11434")
+
+    mock_client_instance = MagicMock()
+    mock_client_instance.chat.return_value = {
+        "message": {
+            "content": (
+                '{"sentiment": "Negative", "aspect": "Food", '
+                '"urgency": "High", "theme": "Improve mess food hygiene"}'
+            )
+        }
+    }
+    mock_client_cls = MagicMock(return_value=mock_client_instance)
+    monkeypatch.setattr("src.llm_engine.ollama.Client", mock_client_cls)
+
+    result = analyze_feedback("The mess food was stale today.")
+
+    mock_client_cls.assert_called_once_with(host="http://127.0.0.1:11434")
+    assert mock_client_instance.chat.call_args.kwargs["model"] == "qwen2.5:1.5b"
+    assert result["aspect"] == "Food"
+
+
+@pytest.mark.parametrize("bad_input", ["", "   \n\t ", None, 123])
+def test_analyze_feedback_rejects_empty_or_non_string(bad_input):
+    mock_client = MagicMock()
+
+    result = analyze_feedback(bad_input, client=mock_client)
+
+    assert "error" in result
+    mock_client.chat.assert_not_called()
+
+
+def test_analyze_feedback_handles_invalid_json():
+    mock_client = MagicMock()
+    mock_client.chat.return_value = {"message": {"content": "not valid json"}}
+
+    result = analyze_feedback("Broken ceiling fan in room 204.", client=mock_client)
+
+    assert "error" in result
+
+
+def test_analyze_feedback_handles_invalid_enum_value():
+    mock_client = MagicMock()
+    mock_client.chat.return_value = {
+        "message": {
+            "content": (
+                '{"sentiment": "Furious", "aspect": "Hostel", '
+                '"urgency": "High", "theme": "Fix broken water cooler"}'
+            )
+        }
+    }
+
+    result = analyze_feedback("No drinking water in hostel block B.", client=mock_client)
+
+    assert "error" in result
+
+
+def test_analyze_feedback_handles_client_exception():
+    mock_client = MagicMock()
+    mock_client.chat.side_effect = ConnectionError("Could not connect to Ollama")
+
+    result = analyze_feedback("Library AC is not working.", client=mock_client)
+
+    assert result == {"error": "Could not connect to Ollama"}
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("feedback_text", "expected_sentiment", "allowed_aspects"),
+    [
+        (
+            "The hostel Wi-Fi has been completely down for three days before final exams.",
+            "Negative",
+            {"Hostel", "Infrastructure"},
+        ),
+        (
+            "मेस का खाना बहुत खराब और बासी है, कई छात्र बीमार पड़ गए हैं।",
+            "Negative",
+            {"Food"},
+        ),
+        (
+            "பேராசிரியர்கள் பாடங்களை மிகவும் தெளிவாகவும் பொறுமையாகவும் கற்பிக்கிறார்கள்.",
+            "Positive",
+            {"Academics"},
+        ),
+    ],
+)
+def test_analyze_feedback_live_multilingual(feedback_text, expected_sentiment, allowed_aspects):
+    model = os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b")
+    host = os.getenv("OLLAMA_HOST", "http://localhost:11434")
+    force_live = os.getenv("RUN_OLLAMA_INTEGRATION") == "1"
+
+    if not force_live and not _ollama_is_ready(model=model, host=host):
+        pytest.skip(
+            f"Ollama server with model '{model}' not reachable at {host}; "
+            "set RUN_OLLAMA_INTEGRATION=1 to require live execution."
+        )
+
+    result = analyze_feedback(feedback_text, model=model, host=host)
+
+    assert "error" not in result, f"Unexpected error from Ollama: {result}"
+    assert result["sentiment"] in SENTIMENTS
+    assert result["aspect"] in ASPECTS
+    assert result["urgency"] in URGENCY_LEVELS
+    assert result["sentiment"] == expected_sentiment
+    assert result["aspect"] in allowed_aspects
+    assert isinstance(result["theme"], str) and len(result["theme"].split()) >= 2

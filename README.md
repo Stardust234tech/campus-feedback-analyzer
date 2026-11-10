@@ -42,15 +42,21 @@ A privacy-first, locally-hosted AI pipeline designed to analyze student feedback
    ollama run qwen2.5:1.5b
    ```
 
-## Starting Module 1
+## Module 1: Local LLM Engine (`src/llm_engine.py`)
 
-Implement [`analyze_feedback`](src/llm_engine.py) in `src/llm_engine.py` to ingest English, Hindi, or Tamil feedback text and return structured JSON with:
+`analyze_feedback(feedback_text)` ingests English, Hindi, or Tamil feedback text and returns a schema-validated English classification dictionary using local Ollama inference (`OLLAMA_MODEL` / `OLLAMA_HOST` from `.env`):
 - `sentiment`: `"Positive"`, `"Negative"`, or `"Neutral"`
 - `aspect`: `"Academics"`, `"Hostel"`, `"Food"`, `"Infrastructure"`, or `"Admin"`
 - `urgency`: `"Low"`, `"Medium"`, or `"High"`
-- `theme`: A 3–5 word actionable summary
+- `theme`: A 3–5 word actionable summary in English
 
-Run tests with:
-```powershell
-pytest
-```
+### Running Tests
+
+- **Unit tests (mocked Ollama)**:
+  ```powershell
+  pytest -m "not integration" -v
+  ```
+- **All tests including live Ollama multilingual tests** (requires Ollama running with `qwen2.5:1.5b`):
+  ```powershell
+  $env:RUN_OLLAMA_INTEGRATION="1"; pytest -v
+  ```
