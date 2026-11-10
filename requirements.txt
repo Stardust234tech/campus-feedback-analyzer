@@ -1,0 +1,16 @@
+# Core UI & Local LLM
+streamlit
+ollama
+python-dotenv
+
+# Multilingual Embeddings & Vector Store
+sentence-transformers
+chromadb
+
+# Language Detection, Data & Metrics
+langdetect
+pandas
+scikit-learn
+
+# Testing
+pytest
