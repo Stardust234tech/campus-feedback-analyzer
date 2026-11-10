@@ -23,7 +23,8 @@ A privacy-first, locally-hosted AI pipeline designed to analyze student feedback
 └── tests/
     ├── __init__.py
     ├── test_llm_engine.py      # Tests for Module 1
-    └── test_embedding_engine.py # Tests for Module 2
+    ├── test_embedding_engine.py # Tests for Module 2
+    └── test_db_manager.py      # Tests for Module 3
 ```
 
 ## Setup
@@ -55,6 +56,13 @@ A privacy-first, locally-hosted AI pipeline designed to analyze student feedback
 ## Module 2: Multilingual Embeddings (`src/embedding_engine.py`)
 
 `get_embedding(text)` and `get_embeddings(texts)` lazily load `EMBEDDING_MODEL` from `.env` (defaulting to `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`) and return L2-normalized 384-dimensional `list[float]` vectors across English, Hindi, and Tamil for semantic search.
+
+## Module 3: Database Manager (`src/db_manager.py`)
+
+Persists structured feedback records in SQLite (`SQLITE_DB_PATH`) and semantic vectors in ChromaDB (`CHROMA_DB_PATH`):
+- `init_relational_db()` initializes and returns the SQLite connection (auto-migrating `theme` if needed).
+- `store_feedback(text, language, ai_json, embedding)` atomically inserts into SQLite and ChromaDB (rolling back SQLite if vector indexing fails).
+- `get_all_feedback()`, `search_similar_feedback()`, and `mark_feedback_verified()` support dashboard analytics, semantic search, and human verification.
 
 ### Running Tests
 
