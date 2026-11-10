@@ -7,6 +7,7 @@ A privacy-first, locally-hosted AI pipeline designed to analyze student feedback
 ```text
 .
 ├── project_blueprint.md        # Architecture & module implementation guide
+├── pytest.ini                  # Pytest configuration & integration markers
 ├── requirements.txt            # Python dependencies
 ├── .env.example                # Environment variable template
 ├── .env                        # Local environment variables (gitignored)
@@ -21,7 +22,8 @@ A privacy-first, locally-hosted AI pipeline designed to analyze student feedback
 │   └── human_labelled_test.csv # Ground truth dataset for evaluation
 └── tests/
     ├── __init__.py
-    └── test_llm_engine.py      # Tests for Module 1
+    ├── test_llm_engine.py      # Tests for Module 1
+    └── test_embedding_engine.py # Tests for Module 2
 ```
 
 ## Setup
@@ -50,13 +52,17 @@ A privacy-first, locally-hosted AI pipeline designed to analyze student feedback
 - `urgency`: `"Low"`, `"Medium"`, or `"High"`
 - `theme`: A 3–5 word actionable summary in English
 
+## Module 2: Multilingual Embeddings (`src/embedding_engine.py`)
+
+`get_embedding(text)` and `get_embeddings(texts)` lazily load `EMBEDDING_MODEL` from `.env` (defaulting to `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`) and return L2-normalized 384-dimensional `list[float]` vectors across English, Hindi, and Tamil for semantic search.
+
 ### Running Tests
 
-- **Unit tests (mocked Ollama)**:
+- **Unit tests only (fast, mocked models)**:
   ```powershell
   pytest -m "not integration" -v
   ```
-- **All tests including live Ollama multilingual tests** (requires Ollama running with `qwen2.5:1.5b`):
+- **Live integration tests** (requires Ollama with `qwen2.5:1.5b` and/or downloading the Hugging Face embedding model):
   ```powershell
-  $env:RUN_OLLAMA_INTEGRATION="1"; pytest -v
+  $env:RUN_OLLAMA_INTEGRATION="1"; $env:RUN_EMBEDDING_INTEGRATION="1"; pytest -v
   ```
