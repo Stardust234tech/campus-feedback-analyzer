@@ -25,7 +25,8 @@ A privacy-first, locally-hosted AI pipeline designed to analyze student feedback
     ├── test_llm_engine.py      # Tests for Module 1
     ├── test_embedding_engine.py # Tests for Module 2
     ├── test_db_manager.py      # Tests for Module 3
-    └── test_evaluation.py      # Tests for Module 4
+    ├── test_evaluation.py      # Tests for Module 4
+    └── test_app.py             # Tests for Module 5
 ```
 
 ## Setup
@@ -70,6 +71,18 @@ Persists structured feedback records in SQLite (`SQLITE_DB_PATH`) and semantic v
 Evaluates model quality and cross-language fairness against `data/human_labelled_test.csv` (15 balanced English, Hindi, and Tamil ground-truth samples):
 - `calculate_metrics(true_labels, predicted_labels, languages)` computes global macro F1, accuracy, per-language F1 breakdown, and `max_language_gap` (language bias disparity).
 - `evaluate_predictions()` and `evaluate_csv()` compute sentiment, aspect, and urgency reports across the labelled test dataset.
+
+## Module 5: Streamlit Frontend & Dashboard (`app.py`)
+
+Ties Modules 1–4 together with a Student Input form and Admin Dashboard (KPIs, aspect/sentiment/language/urgency bar charts, human-in-the-loop label verification, cross-language semantic search, and F1/bias auditing):
+
+```powershell
+ollama serve
+```
+In a second terminal (with `.venv` activated):
+```powershell
+streamlit run app.py
+```
 
 ### Running Tests
 
