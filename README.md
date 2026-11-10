@@ -24,7 +24,8 @@ A privacy-first, locally-hosted AI pipeline designed to analyze student feedback
     ├── __init__.py
     ├── test_llm_engine.py      # Tests for Module 1
     ├── test_embedding_engine.py # Tests for Module 2
-    └── test_db_manager.py      # Tests for Module 3
+    ├── test_db_manager.py      # Tests for Module 3
+    └── test_evaluation.py      # Tests for Module 4
 ```
 
 ## Setup
@@ -63,6 +64,12 @@ Persists structured feedback records in SQLite (`SQLITE_DB_PATH`) and semantic v
 - `init_relational_db()` initializes and returns the SQLite connection (auto-migrating `theme` if needed).
 - `store_feedback(text, language, ai_json, embedding)` atomically inserts into SQLite and ChromaDB (rolling back SQLite if vector indexing fails).
 - `get_all_feedback()`, `search_similar_feedback()`, and `mark_feedback_verified()` support dashboard analytics, semantic search, and human verification.
+
+## Module 4: Evaluation & Bias Metrics (`src/evaluation.py`)
+
+Evaluates model quality and cross-language fairness against `data/human_labelled_test.csv` (15 balanced English, Hindi, and Tamil ground-truth samples):
+- `calculate_metrics(true_labels, predicted_labels, languages)` computes global macro F1, accuracy, per-language F1 breakdown, and `max_language_gap` (language bias disparity).
+- `evaluate_predictions()` and `evaluate_csv()` compute sentiment, aspect, and urgency reports across the labelled test dataset.
 
 ### Running Tests
 

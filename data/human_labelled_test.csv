@@ -1,1 +1,16 @@
 raw_text,language,sentiment,aspect,urgency,theme
+"The hostel Wi-Fi has been completely down for three days before final exams.",en,Negative,Hostel,High,Restore hostel Wi-Fi connectivity
+"The new data structures lectures are very clear and engaging.",en,Positive,Academics,Low,Continue effective teaching methods
+"The mess lunch had hair in the curry and the dining tables were dirty.",en,Negative,Food,High,Enforce mess hygiene standards
+"The library air conditioning keeps the reading hall comfortable during afternoons.",en,Positive,Infrastructure,Low,Maintain library cooling system
+"The scholarship office confirmed receipt of my application form.",en,Neutral,Admin,Low,Acknowledge scholarship form receipt
+"हॉस्टल के बाथरूम में पिछले दो दिनों से पानी नहीं आ रहा है।",hi,Negative,Hostel,High,Restore hostel water supply
+"प्रोफेसर ने कठिन विषयों को बहुत सरल उदाहरणों से समझाया।",hi,Positive,Academics,Low,Appreciate clear classroom teaching
+"मेस का खाना बहुत बासी और ठंडा था जिससे कई छात्रों की तबीयत खराब हो गई।",hi,Negative,Food,High,Improve mess food freshness
+"कैंपस की मुख्य सड़क पर रात में स्ट्रीट लाइट काम नहीं कर रही है।",hi,Negative,Infrastructure,Medium,Repair campus street lighting
+"परीक्षा पंजीकरण की अंतिम तिथि सूचना पट्ट पर जारी कर दी गई है।",hi,Neutral,Admin,Low,Publish exam registration schedule
+"பேராசிரியர்கள் பாடங்களை மிகவும் தெளிவாகவும் பொறுமையாகவும் கற்பிக்கிறார்கள்.",ta,Positive,Academics,Low,Praise patient faculty teaching
+"கல்லூரி உணவகத்தில் உணவு சுவையாகவும் சுகாதாரமாகவும் இல்லை.",ta,Negative,Food,High,Improve canteen food hygiene
+"விடுதி அறைகளில் மின்விசிறி பழுதாகி வெப்பம் அதிகமாக உள்ளது.",ta,Negative,Hostel,Medium,Repair faulty hostel fans
+"நூலகத்தில் புதிய பாடப்புத்தகங்கள் மற்றும் இணைய வசதி மிகவும் பயனுள்ளதாக உள்ளது.",ta,Positive,Infrastructure,Low,Maintain library books and internet
+"கட்டண ரசீது நிர்வாக அலுவலகத்தில் இன்று வழங்கப்பட்டது.",ta,Neutral,Admin,Low,Issue fee payment receipts
