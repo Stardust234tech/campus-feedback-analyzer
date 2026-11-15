@@ -12,9 +12,15 @@ import pytest
 from src.evaluation import (
     DEFAULT_TEST_DATASET_PATH,
     calculate_metrics,
+    clear_eval_cache,
+    compare_engines_evaluation,
     evaluate_csv,
+    evaluate_engine,
     evaluate_predictions,
+    get_combined_evaluation_dataset,
+    load_eval_cache,
     load_labelled_dataset,
+    save_eval_cache,
 )
 from src.llm_engine import ASPECTS, SENTIMENTS, URGENCY_LEVELS
 
@@ -92,8 +98,8 @@ def test_calculate_metrics_validates_inputs(true_labels, pred_labels, languages)
 def test_human_labelled_test_dataset_schema_and_balance():
     df = load_labelled_dataset(DEFAULT_TEST_DATASET_PATH)
 
-    assert len(df) == 15
-    assert set(df["language"].unique()) == {"en", "hi", "ta"}
+    assert len(df) == 25
+    assert set(df["language"].unique()) == {"en", "hi", "ta", "he", "te"}
     assert (df["language"].value_counts() == 5).all()
     assert set(df["sentiment"].unique()).issubset(set(SENTIMENTS))
     assert set(df["aspect"].unique()) == set(ASPECTS)
@@ -178,8 +184,8 @@ def test_live_evaluate_csv_subset_with_ollama():
         )
 
     df = load_labelled_dataset(DEFAULT_TEST_DATASET_PATH)
-    # Pick 1 sample per language (en, hi, ta) for fast end-to-end verification
-    subset = df.groupby("language", sort=False).head(1)
+    # Pick 1 sample per primary language (en, hi, ta) for fast end-to-end verification
+    subset = df[df["language"].isin(["en", "hi", "ta"])].groupby("language", sort=False).head(1)
     from src.llm_engine import analyze_feedback
 
     preds = [analyze_feedback(text, model=model, host=host) for text in subset["raw_text"]]
@@ -190,3 +196,120 @@ def test_live_evaluate_csv_subset_with_ollama():
     assert 0.0 <= report["sentiment"]["global_f1"] <= 1.0
     assert 0.0 <= report["aspect"]["global_f1"] <= 1.0
     assert set(report["sentiment"]["language_breakdown"].keys()) == {"en", "hi", "ta"}
+
+
+def test_calculate_metrics_includes_class_breakdown():
+    true = ["Positive", "Negative", "Positive", "Neutral"]
+    pred = ["Positive", "Negative", "Negative", "Neutral"]
+    langs = ["en", "en", "hi", "hi"]
+
+    metrics = calculate_metrics(true, pred, langs)
+    assert "class_breakdown" in metrics
+    assert "Positive" in metrics["class_breakdown"]
+    assert "Negative" in metrics["class_breakdown"]
+    assert "Neutral" in metrics["class_breakdown"]
+    assert metrics["class_breakdown"]["Neutral"] == pytest.approx(1.0)
+
+
+def test_eval_cache_operations(tmp_path):
+    cache_file = tmp_path / "test_cache.json"
+
+    assert load_eval_cache(cache_file) == {}
+
+    data = {"jev::hostel wifi broken": {"sentiment": "Negative", "aspect": "Hostel"}}
+    save_eval_cache(data, cache_file)
+
+    loaded = load_eval_cache(cache_file)
+    assert loaded == data
+
+    assert clear_eval_cache(cache_file) is True
+    assert load_eval_cache(cache_file) == {}
+    assert clear_eval_cache(cache_file) is False
+
+
+def test_get_combined_evaluation_dataset_with_db(tmp_path):
+    from src.db_manager import store_feedback
+
+    db_file = tmp_path / "eval_combined.db"
+    chroma_dir = tmp_path / "chroma_eval"
+
+    # Store 1 verified feedback and 1 unverified feedback
+    store_feedback(
+        "New live library feedback from student",
+        "en",
+        {"sentiment": "Positive", "aspect": "Infrastructure", "urgency": "Low", "theme": "Good library"},
+        [1.0, 0.0, 0.0],
+        db_path=db_file,
+        chroma_path=chroma_dir,
+    )
+    store_feedback(
+        "Mess dinner food needs improvement",
+        "en",
+        {"sentiment": "Negative", "aspect": "Food", "urgency": "High", "theme": "Improve food"},
+        [0.0, 1.0, 0.0],
+        db_path=db_file,
+        chroma_path=chroma_dir,
+    )
+
+    from src.db_manager import mark_feedback_verified
+
+    mark_feedback_verified(
+        2,
+        verified=True,
+        sentiment="Negative",
+        aspect="Food",
+        urgency="High",
+        db_path=db_file,
+        chroma_path=chroma_dir,
+    )
+
+    base_only = get_combined_evaluation_dataset(include_verified_db=False, db_path=db_file)
+    assert len(base_only) == 25
+
+    combined = get_combined_evaluation_dataset(include_verified_db=True, db_path=db_file)
+    assert len(combined) == 26
+    assert any("Mess dinner food" in text for text in combined["raw_text"])
+
+
+def test_evaluate_engine_and_compare_mocked(tmp_path):
+    cache_file = tmp_path / "engine_cache.json"
+
+    df = pd.DataFrame(
+        [
+            {"raw_text": "Wi-Fi down in hostel", "language": "en", "sentiment": "Negative", "aspect": "Hostel", "urgency": "High"},
+            {"raw_text": "Good math lectures", "language": "en", "sentiment": "Positive", "aspect": "Academics", "urgency": "Low"},
+        ]
+    )
+
+    def fake_llm(text: str) -> dict[str, str]:
+        if "Wi-Fi" in text:
+            return {"sentiment": "Negative", "aspect": "Hostel", "urgency": "High"}
+        return {"sentiment": "Positive", "aspect": "Academics", "urgency": "Low"}
+
+    def fake_jev(text: str) -> dict[str, str]:
+        if "Wi-Fi" in text:
+            return {"sentiment": "Negative", "aspect": "Hostel", "urgency": "High"}
+        return {"sentiment": "Neutral", "aspect": "Academics", "urgency": "Low"}
+
+    llm_report = evaluate_engine(df, engine="llm", use_cache=True, cache_path=cache_file, predict_fn=fake_llm)
+    assert llm_report["engine"] == "llm"
+    assert llm_report["sentiment"]["global_f1"] == pytest.approx(1.0)
+    assert llm_report["cache_hits"] == 0
+    assert llm_report["live_calls"] == 2
+
+    # Second call should hit the cache for both texts!
+    llm_report_cached = evaluate_engine(df, engine="llm", use_cache=True, cache_path=cache_file, predict_fn=fake_llm)
+    assert llm_report_cached["cache_hits"] == 2
+    assert llm_report_cached["live_calls"] == 0
+
+    comp = compare_engines_evaluation(
+        df,
+        use_cache=True,
+        cache_path=cache_file,
+        predict_llm_fn=fake_llm,
+        predict_jev_fn=fake_jev,
+    )
+    assert "llm" in comp and "jev" in comp and "comparison" in comp
+    assert comp["comparison"]["sentiment_f1"]["llm"] == pytest.approx(1.0)
+    assert comp["comparison"]["aspect_f1"]["delta"] == pytest.approx(0.0)
+

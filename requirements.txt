@@ -5,6 +5,7 @@ python-dotenv
 
 # Multilingual Embeddings & Vector Store
 sentence-transformers
+faiss-cpu
 chromadb
 
 # Language Detection, Data & Metrics

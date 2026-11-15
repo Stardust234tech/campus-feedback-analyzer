@@ -14,3 +14,13 @@ raw_text,language,sentiment,aspect,urgency,theme
 "விடுதி அறைகளில் மின்விசிறி பழுதாகி வெப்பம் அதிகமாக உள்ளது.",ta,Negative,Hostel,Medium,Repair faulty hostel fans
 "நூலகத்தில் புதிய பாடப்புத்தகங்கள் மற்றும் இணைய வசதி மிகவும் பயனுள்ளதாக உள்ளது.",ta,Positive,Infrastructure,Low,Maintain library books and internet
 "கட்டண ரசீது நிர்வாக அலுவலகத்தில் இன்று வழங்கப்பட்டது.",ta,Neutral,Admin,Low,Issue fee payment receipts
+"sapadu romba mosam, mess la hygienic ille.",te,Negative,Food,High,Improve mess food hygiene
+"hostel room la thanni varala, two days ah romba kashtam.",te,Negative,Hostel,High,Restore hostel water supply
+"professors romba nalla teach panranga, concepts clear ah puriyuthu.",te,Positive,Academics,Low,Appreciate faculty teaching methods
+"library wifi romba slow ah irukku, speed increase panna nalla irukkum.",te,Negative,Infrastructure,Medium,Upgrade library wifi speed
+"fee receipt admin office la submit panniyachu.",te,Neutral,Admin,Low,Submit admin fee receipt
+"mess me khana bilkul acha nhi hain, roti bohot tight hai.",he,Negative,Food,High,Improve mess food quality
+"hostel bathroom me paani bilkul nahi aa raha hai.",he,Negative,Hostel,High,Restore hostel water supply
+"professors bohot acha padhate hain aur doubt solve karte hain.",he,Positive,Academics,Low,Appreciate good professor teaching
+"classroom ka projector aur fan dono kharab hai.",he,Negative,Infrastructure,Medium,Repair classroom projector and fan
+"exam form admin counter pe jama kar diya hai.",he,Neutral,Admin,Low,Submit exam registration form

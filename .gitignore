@@ -35,12 +35,15 @@ env/
 *.sqlite
 *.sqlite3
 chroma_db/
+*.index
+*.faiss
 
 # Caches & logs
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 *.log
+*eval_cache.json
 
 # Model caches (if stored locally)
 .cache/

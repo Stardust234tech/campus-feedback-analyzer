@@ -11,20 +11,27 @@ import pytest
 
 from src.db_manager import (
     clear_chroma_cache,
+    clear_faiss_cache,
     get_all_feedback,
     get_chroma_collection,
+    get_faiss_index,
     init_relational_db,
     mark_feedback_verified,
+    search_feedback_faiss,
     search_similar_feedback,
     store_feedback,
+    sync_faiss_index_from_db,
 )
 from src.embedding_engine import DEFAULT_EMBEDDING_MODEL, get_embedding
 
 
 @pytest.fixture(autouse=True)
-def _cleanup_chroma():
+def _cleanup_stores():
+    clear_chroma_cache()
+    clear_faiss_cache()
     yield
     clear_chroma_cache()
+    clear_faiss_cache()
 
 
 def _model_is_cached(model_name: str) -> bool:
@@ -57,6 +64,8 @@ def test_init_relational_db_creates_schema(tmp_path):
         "urgency",
         "theme",
         "human_verified",
+        "embedding",
+        "engine",
     }
 
 
@@ -130,6 +139,7 @@ def test_store_and_retrieve_feedback_sqlite_and_chroma(tmp_path):
     assert records[0]["urgency"] == "High"
     assert records[0]["theme"] == "Restore hostel Wi-Fi"
     assert records[0]["human_verified"] is False
+    assert records[0]["engine"] == "llm"
 
     collection = get_chroma_collection(chroma_path=chroma_dir)
     assert collection.count() == 1
@@ -370,3 +380,191 @@ def test_live_multilingual_storage_and_cross_lingual_search(tmp_path):
     assert matches[0]["text"] == hi_text
     assert matches[0]["metadata"]["language"] == "hi"
     assert matches[0]["similarity"] > matches[1]["similarity"]
+
+    # Verify FAISS vector search on the same live records
+    faiss_matches = search_feedback_faiss(
+        query_vec,
+        n_results=2,
+        db_path=db_file,
+    )
+    assert len(faiss_matches) == 2
+    assert faiss_matches[0]["text"] == hi_text
+    assert faiss_matches[0]["metadata"]["language"] == "hi"
+    assert faiss_matches[0]["similarity"] > faiss_matches[1]["similarity"]
+
+    # Verify FAISS aspect filter on live records
+    food_only = search_feedback_faiss(
+        query_vec,
+        n_results=2,
+        aspect="Food",
+        db_path=db_file,
+    )
+    assert len(food_only) == 1
+    assert food_only[0]["text"] == ta_text
+    assert food_only[0]["metadata"]["aspect"] == "Food"
+
+
+def test_search_feedback_faiss_empty_and_aspect_filtering(tmp_path):
+    db_file = tmp_path / "faiss_test.db"
+    index_file = tmp_path / "faiss_test.index"
+    chroma_dir = tmp_path / "chroma_faiss"
+
+    # Empty index returns []
+    empty_res = search_feedback_faiss([1.0, 0.0, 0.0], db_path=db_file, index_path=index_file)
+    assert empty_res == []
+
+    # Store diverse records
+    store_feedback(
+        "Hostel Wi-Fi is completely broken",
+        "en",
+        {"sentiment": "Negative", "aspect": "Hostel", "urgency": "High", "theme": "Fix Wi-Fi"},
+        [1.0, 0.0, 0.0],
+        db_path=db_file,
+        chroma_path=chroma_dir,
+        index_path=index_file,
+    )
+    store_feedback(
+        "Mess food is cold and unhygienic",
+        "en",
+        {"sentiment": "Negative", "aspect": "Food", "urgency": "High", "theme": "Mess hygiene"},
+        [0.0, 1.0, 0.0],
+        db_path=db_file,
+        chroma_path=chroma_dir,
+        index_path=index_file,
+    )
+    store_feedback(
+        "sapadu nalla ille",
+        "te",
+        {"sentiment": "Negative", "aspect": "Food", "urgency": "Low", "theme": "Food quality"},
+        [0.1, 0.9, 0.0],
+        db_path=db_file,
+        chroma_path=chroma_dir,
+        index_path=index_file,
+    )
+    store_feedback(
+        "Library air conditioner is excellent",
+        "en",
+        {"sentiment": "Positive", "aspect": "Infrastructure", "urgency": "Low", "theme": "Library AC"},
+        [0.0, 0.0, 1.0],
+        db_path=db_file,
+        chroma_path=chroma_dir,
+        index_path=index_file,
+    )
+
+    # Search unfiltered (or aspect='All')
+    all_res = search_feedback_faiss(
+        [0.05, 0.95, 0.0],
+        n_results=4,
+        aspect="All",
+        db_path=db_file,
+        index_path=index_file,
+    )
+    assert len(all_res) == 4
+    # Top 2 should be the Food entries
+    assert all_res[0]["metadata"]["aspect"] == "Food"
+    assert all_res[1]["metadata"]["aspect"] == "Food"
+
+    # Search with aspect="Food"
+    food_res = search_feedback_faiss(
+        [0.05, 0.95, 0.0],
+        n_results=10,
+        aspect="Food",
+        db_path=db_file,
+        index_path=index_file,
+    )
+    assert len(food_res) == 2
+    for r in food_res:
+        assert r["metadata"]["aspect"] == "Food"
+
+    # Search with aspect="Hostel"
+    hostel_res = search_feedback_faiss(
+        [0.9, 0.1, 0.0],
+        n_results=5,
+        aspect="Hostel",
+        db_path=db_file,
+        index_path=index_file,
+    )
+    assert len(hostel_res) == 1
+    assert hostel_res[0]["metadata"]["aspect"] == "Hostel"
+
+    # Search with aspect="Admin" (no matches)
+    admin_res = search_feedback_faiss(
+        [0.5, 0.5, 0.0],
+        n_results=5,
+        aspect="Admin",
+        db_path=db_file,
+        index_path=index_file,
+    )
+    assert admin_res == []
+
+    # Test automatic index rebuilding when index file is deleted
+    index_file.unlink()
+    clear_faiss_cache()
+    rebuilt_res = search_feedback_faiss(
+        [0.05, 0.95, 0.0],
+        n_results=2,
+        aspect="Food",
+        db_path=db_file,
+        index_path=index_file,
+    )
+    assert len(rebuilt_res) == 2
+    assert index_file.exists()
+
+
+def test_search_similar_feedback_supports_faiss_engine(tmp_path):
+    db_file = tmp_path / "engine_test.db"
+    index_file = tmp_path / "engine_test.index"
+    chroma_dir = tmp_path / "chroma_engine"
+
+    store_feedback(
+        "Mess dinner is cold",
+        "en",
+        {"sentiment": "Negative", "aspect": "Food", "urgency": "Low", "theme": "Cold food"},
+        [0.0, 1.0, 0.0],
+        db_path=db_file,
+        chroma_path=chroma_dir,
+        index_path=index_file,
+    )
+
+    faiss_matches = search_similar_feedback(
+        [0.0, 1.0, 0.0],
+        n_results=3,
+        db_path=db_file,
+        chroma_path=chroma_dir,
+        index_path=index_file,
+        where={"aspect": "Food"},
+        engine="faiss",
+    )
+    assert len(faiss_matches) == 1
+    assert faiss_matches[0]["text"] == "Mess dinner is cold"
+    assert faiss_matches[0]["metadata"]["engine"] == "llm"
+
+
+def test_store_and_search_jev_engine(tmp_path):
+    db_file = tmp_path / "jev_test.db"
+    index_file = tmp_path / "jev_test.index"
+    chroma_dir = tmp_path / "chroma_jev"
+
+    store_feedback(
+        "Library AC not working",
+        "en",
+        {"sentiment": "Negative", "aspect": "Infrastructure", "urgency": "High", "theme": "Fix Library AC"},
+        [1.0, 0.0, 0.0],
+        db_path=db_file,
+        chroma_path=chroma_dir,
+        index_path=index_file,
+        engine="jev",
+    )
+
+    all_fb = get_all_feedback(db_path=db_file)
+    assert len(all_fb) == 1
+    assert all_fb[0]["engine"] == "jev"
+
+    matches = search_feedback_faiss(
+        [1.0, 0.0, 0.0],
+        n_results=1,
+        db_path=db_file,
+        index_path=index_file,
+    )
+    assert len(matches) == 1
+    assert matches[0]["metadata"]["engine"] == "jev"

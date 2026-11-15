@@ -17,12 +17,16 @@ from typing import Any
 
 import chromadb
 from dotenv import load_dotenv
+import faiss
+import numpy as np
 
 DEFAULT_SQLITE_DB_PATH = "campus_feedback.db"
 DEFAULT_CHROMA_DB_PATH = "./chroma_db"
 DEFAULT_COLLECTION_NAME = "feedback_vectors"
+DEFAULT_FAISS_INDEX_PATH = "campus_feedback_faiss.index"
 
 _CHROMA_CLIENTS: dict[str, Any] = {}
+_FAISS_INDEX_CACHE: dict[str, Any] = {}
 
 
 def _resolve_db_path(db_path: str | Path | None = None) -> Path:
@@ -43,6 +47,24 @@ def _resolve_chroma_path(chroma_path: str | Path | None = None) -> Path:
     )
     cleaned = raw.strip() or DEFAULT_CHROMA_DB_PATH
     return Path(cleaned)
+
+
+def _resolve_faiss_path(
+    index_path: str | Path | None = None,
+    db_path: str | Path | None = None,
+) -> Path:
+    """Resolve the FAISS index file path from argument, .env, db_path, or default."""
+    if index_path is not None:
+        raw = str(index_path).strip() or DEFAULT_FAISS_INDEX_PATH
+        return Path(raw).resolve()
+    load_dotenv()
+    env_val = os.getenv("FAISS_INDEX_PATH")
+    if env_val and env_val.strip():
+        return Path(env_val.strip()).resolve()
+    if db_path is not None:
+        resolved_db = _resolve_db_path(db_path)
+        return resolved_db.with_suffix(".faiss").resolve()
+    return Path(DEFAULT_FAISS_INDEX_PATH).resolve()
 
 
 def _to_float_vector(embedding: Sequence[float], *, label: str = "embedding") -> list[float]:
@@ -75,17 +97,23 @@ def init_relational_db(db_path: str | Path | None = None) -> sqlite3.Connection:
             aspect TEXT,
             urgency TEXT,
             theme TEXT,
-            human_verified INTEGER NOT NULL DEFAULT 0
+            human_verified INTEGER NOT NULL DEFAULT 0,
+            embedding BLOB,
+            engine TEXT NOT NULL DEFAULT 'llm'
         )
         """
     )
 
-    # Forward-compatible migration if an existing table lacks the theme column
+    # Forward-compatible migration if an existing table lacks theme, embedding, or engine columns
     existing_columns = {
         row[1] for row in cursor.execute("PRAGMA table_info(feedback)").fetchall()
     }
     if "theme" not in existing_columns:
         cursor.execute("ALTER TABLE feedback ADD COLUMN theme TEXT")
+    if "embedding" not in existing_columns:
+        cursor.execute("ALTER TABLE feedback ADD COLUMN embedding BLOB")
+    if "engine" not in existing_columns:
+        cursor.execute("ALTER TABLE feedback ADD COLUMN engine TEXT NOT NULL DEFAULT 'llm'")
 
     conn.commit()
     return conn
@@ -122,6 +150,87 @@ def clear_chroma_cache() -> None:
     _CHROMA_CLIENTS.clear()
 
 
+def clear_faiss_cache() -> None:
+    """Clear cached FAISS indexes."""
+    _FAISS_INDEX_CACHE.clear()
+
+
+def sync_faiss_index_from_db(
+    *,
+    db_path: str | Path | None = None,
+    index_path: str | Path | None = None,
+    dimension: int = 384,
+) -> Any:
+    """Rebuild and persist a FAISS IndexIDMap2 vector index from SQLite embeddings."""
+    resolved_index_path = _resolve_faiss_path(index_path, db_path=db_path)
+    if resolved_index_path.parent and str(resolved_index_path.parent) != ".":
+        resolved_index_path.parent.mkdir(parents=True, exist_ok=True)
+    cache_key = str(resolved_index_path.resolve())
+
+    base_index = faiss.IndexFlatIP(dimension)
+    index = faiss.IndexIDMap2(base_index)
+
+    with closing(init_relational_db(db_path=db_path)) as conn:
+        cursor = conn.cursor()
+        rows = cursor.execute(
+            "SELECT id, embedding FROM feedback WHERE embedding IS NOT NULL"
+        ).fetchall()
+
+        vectors_list: list[np.ndarray] = []
+        ids_list: list[int] = []
+
+        for row in rows:
+            blob = row["embedding"]
+            if blob:
+                vec = np.frombuffer(blob, dtype=np.float32)
+                if len(vec) == dimension:
+                    norm = np.linalg.norm(vec)
+                    if norm > 0:
+                        vec = vec / norm
+                    vectors_list.append(vec)
+                    ids_list.append(int(row["id"]))
+
+        if vectors_list:
+            vecs_np = np.vstack(vectors_list).astype(np.float32)
+            ids_np = np.array(ids_list, dtype=np.int64)
+            index.add_with_ids(vecs_np, ids_np)
+
+    faiss.write_index(index, str(resolved_index_path))
+    _FAISS_INDEX_CACHE[cache_key] = index
+    return index
+
+
+def get_faiss_index(
+    *,
+    db_path: str | Path | None = None,
+    index_path: str | Path | None = None,
+    dimension: int = 384,
+) -> Any:
+    """Lazily load or rebuild a persistent FAISS index."""
+    resolved_index_path = _resolve_faiss_path(index_path, db_path=db_path)
+    cache_key = str(resolved_index_path.resolve())
+
+    if cache_key in _FAISS_INDEX_CACHE:
+        cached = _FAISS_INDEX_CACHE[cache_key]
+        if getattr(cached, "d", dimension) == dimension:
+            return cached
+
+    if resolved_index_path.exists():
+        try:
+            index = faiss.read_index(str(resolved_index_path))
+            if getattr(index, "d", dimension) == dimension:
+                _FAISS_INDEX_CACHE[cache_key] = index
+                return index
+        except Exception:
+            pass
+
+    return sync_faiss_index_from_db(
+        db_path=db_path,
+        index_path=resolved_index_path,
+        dimension=dimension,
+    )
+
+
 def store_feedback(
     text: str,
     language: str,
@@ -130,10 +239,12 @@ def store_feedback(
     *,
     db_path: str | Path | None = None,
     chroma_path: str | Path | None = None,
+    index_path: str | Path | None = None,
     collection: Any | None = None,
     collection_name: str = DEFAULT_COLLECTION_NAME,
+    engine: str | None = None,
 ) -> int:
-    """Store analyzed feedback atomically in SQLite and ChromaDB.
+    """Store analyzed feedback atomically in SQLite, FAISS, and ChromaDB.
 
     Returns:
         The SQLite row ID assigned to the inserted feedback record.
@@ -159,6 +270,7 @@ def store_feedback(
     aspect = str(ai_json.get("aspect") or "Unknown")
     urgency = str(ai_json.get("urgency") or "Unknown")
     theme = str(ai_json.get("theme") or "")
+    resolved_engine = str(engine or ai_json.get("engine") or "llm").strip().lower()
 
     active_collection = (
         collection
@@ -166,15 +278,21 @@ def store_feedback(
         else get_chroma_collection(chroma_path=chroma_path, collection_name=collection_name)
     )
 
+    vec_arr = np.array(vector, dtype=np.float32)
+    norm = np.linalg.norm(vec_arr)
+    if norm > 0:
+        vec_arr = vec_arr / norm
+    vec_blob = sqlite3.Binary(vec_arr.tobytes())
+
     with closing(init_relational_db(db_path=db_path)) as conn:
         try:
             cursor = conn.cursor()
             cursor.execute(
                 """
-                INSERT INTO feedback (timestamp, raw_text, language, sentiment, aspect, urgency, theme)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO feedback (timestamp, raw_text, language, sentiment, aspect, urgency, theme, embedding, engine)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (timestamp, cleaned_text, cleaned_language, sentiment, aspect, urgency, theme),
+                (timestamp, cleaned_text, cleaned_language, sentiment, aspect, urgency, theme, vec_blob, resolved_engine),
             )
             row_id = int(cursor.lastrowid)
 
@@ -189,10 +307,28 @@ def store_feedback(
                         "urgency": urgency,
                         "theme": theme,
                         "timestamp": timestamp,
+                        "engine": resolved_engine,
                     }
                 ],
                 ids=[str(row_id)],
             )
+
+            # Update persistent FAISS index
+            try:
+                faiss_idx = get_faiss_index(
+                    db_path=db_path,
+                    index_path=index_path,
+                    dimension=len(vector),
+                )
+                faiss_idx.add_with_ids(
+                    vec_arr.reshape(1, -1),
+                    np.array([row_id], dtype=np.int64),
+                )
+                resolved_index_path = _resolve_faiss_path(index_path, db_path=db_path)
+                faiss.write_index(faiss_idx, str(resolved_index_path))
+            except Exception:
+                pass
+
             conn.commit()
             return row_id
         except Exception:
@@ -213,13 +349,13 @@ def get_all_feedback(
         cursor = conn.cursor()
         if limit is not None:
             rows = cursor.execute(
-                "SELECT id, timestamp, raw_text, language, sentiment, aspect, urgency, theme, human_verified "
+                "SELECT id, timestamp, raw_text, language, sentiment, aspect, urgency, theme, human_verified, engine "
                 "FROM feedback ORDER BY id DESC LIMIT ?",
                 (limit,),
             ).fetchall()
         else:
             rows = cursor.execute(
-                "SELECT id, timestamp, raw_text, language, sentiment, aspect, urgency, theme, human_verified "
+                "SELECT id, timestamp, raw_text, language, sentiment, aspect, urgency, theme, human_verified, engine "
                 "FROM feedback ORDER BY id DESC"
             ).fetchall()
 
@@ -231,16 +367,124 @@ def get_all_feedback(
     return results
 
 
+def search_feedback_faiss(
+    query_embedding: Sequence[float],
+    *,
+    n_results: int = 5,
+    aspect: str | None = None,
+    db_path: str | Path | None = None,
+    index_path: str | Path | None = None,
+) -> list[dict[str, Any]]:
+    """Perform multilingual vector search using FAISS with optional aspect filtering.
+
+    Args:
+        query_embedding: Dense embedding vector for the search query (any language).
+        n_results: Maximum number of top matching feedback records to retrieve.
+        aspect: Optional campus aspect to filter by (e.g. 'Food', 'Hostel', 'Infrastructure',
+            'Academics', 'Admin', or 'All'/None for unfiltered search).
+        db_path: Optional SQLite database file path.
+        index_path: Optional persistent FAISS index file path.
+
+    Returns:
+        List of matching record dictionaries with 'id', 'text', 'similarity', 'distance',
+        and 'metadata' containing sentiment, aspect, urgency, theme, language, etc.
+    """
+    if not isinstance(n_results, int) or n_results <= 0:
+        raise ValueError("n_results must be a positive integer.")
+
+    query_vector = _to_float_vector(query_embedding, label="query_embedding")
+    q_arr = np.array(query_vector, dtype=np.float32).reshape(1, -1)
+    norm = np.linalg.norm(q_arr)
+    if norm > 0:
+        q_arr = q_arr / norm
+
+    faiss_idx = get_faiss_index(
+        db_path=db_path,
+        index_path=index_path,
+        dimension=len(query_vector),
+    )
+    if faiss_idx.ntotal == 0:
+        return []
+
+    params = None
+    if aspect and aspect.strip() and aspect.strip().lower() != "all":
+        target_aspect = aspect.strip()
+        with closing(init_relational_db(db_path=db_path)) as conn:
+            cursor = conn.cursor()
+            candidate_rows = cursor.execute(
+                "SELECT id FROM feedback WHERE aspect = ? COLLATE NOCASE",
+                (target_aspect,),
+            ).fetchall()
+            candidate_ids = [int(r["id"]) for r in candidate_rows]
+            if not candidate_ids:
+                return []
+            sel = faiss.IDSelectorArray(candidate_ids)
+            params = faiss.SearchParameters(sel=sel)
+
+    k = min(n_results, faiss_idx.ntotal)
+    distances, indices = faiss_idx.search(q_arr, k, params=params)
+
+    results: list[dict[str, Any]] = []
+    with closing(init_relational_db(db_path=db_path)) as conn:
+        cursor = conn.cursor()
+        for score, row_id in zip(distances[0], indices[0]):
+            if row_id == -1:
+                continue
+            row = cursor.execute(
+                "SELECT id, timestamp, raw_text, language, sentiment, aspect, urgency, theme, human_verified, engine "
+                "FROM feedback WHERE id = ?",
+                (int(row_id),),
+            ).fetchone()
+            if row:
+                sim = float(score)
+                results.append(
+                    {
+                        "id": int(row["id"]),
+                        "text": row["raw_text"],
+                        "similarity": max(0.0, min(1.0, sim)),
+                        "distance": max(0.0, 1.0 - sim),
+                        "metadata": {
+                            "language": row["language"],
+                            "sentiment": row["sentiment"],
+                            "aspect": row["aspect"],
+                            "urgency": row["urgency"],
+                            "theme": row["theme"],
+                            "timestamp": row["timestamp"],
+                            "human_verified": bool(row["human_verified"]),
+                            "engine": row["engine"] if "engine" in row.keys() else "llm",
+                        },
+                    }
+                )
+
+    return results
+
+
 def search_similar_feedback(
     query_embedding: Sequence[float],
     *,
     n_results: int = 5,
     chroma_path: str | Path | None = None,
+    index_path: str | Path | None = None,
+    db_path: str | Path | None = None,
     collection: Any | None = None,
     collection_name: str = DEFAULT_COLLECTION_NAME,
     where: dict[str, Any] | None = None,
+    engine: str = "chroma",
 ) -> list[dict[str, Any]]:
-    """Perform semantic similarity search against stored feedback vectors in ChromaDB."""
+    """Perform semantic similarity search against stored feedback vectors.
+
+    Supports both 'chroma' and 'faiss' engines.
+    """
+    if engine.lower() == "faiss":
+        target_aspect = where.get("aspect") if where and isinstance(where, dict) else None
+        return search_feedback_faiss(
+            query_embedding,
+            n_results=n_results,
+            aspect=target_aspect,
+            db_path=db_path,
+            index_path=index_path,
+        )
+
     if not isinstance(n_results, int) or n_results <= 0:
         raise ValueError("n_results must be a positive integer.")
 

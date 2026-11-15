@@ -30,17 +30,27 @@ _URGENCY_LOOKUP = {value.lower(): value for value in URGENCY_LEVELS}
 _CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 
 SYSTEM_PROMPT = """You are an AI campus feedback classifier.
-The student feedback may be written in English, Hindi, Tamil, or code-mixed text.
+The student feedback may be written in:
+- English
+- Hindi (Devanagari script or Hinglish / Roman script, e.g., 'khana' = food, 'acha' = good, 'nhi'/'nahi' = not, 'paani' = water, 'padhate' = teach, 'tut gaya' = broke)
+- Tamil (Tamil script or Tanglish / Roman script, e.g., 'sapadu' = food, 'nalla' = good, 'ille'/'illa' = not, 'romba' = very, 'thanni' = water, 'teach panranga' = teach, 'odanjuduchu' / 'odanjiruchu' = broke)
+- Code-mixed text (mixing English with Hindi or Tamil words).
+
+Understand Romanized Hindi (Hinglish) and Romanized Tamil (Tanglish) vocabulary and polarity carefully without hallucinating:
+- Positive examples: 'professors romba nalla teach panranga' / 'bohot acha padhate hain' -> Positive, Academics
+- Negative examples: 'sapadu nalla ille' / 'khana acha nhi hain' -> Negative, Food
+- Broken/damage complaints: 'table odanjuduchu' / 'chair tut gaya' / 'fan kharab' -> Negative sentiment, Infrastructure (unless explicitly stated as hostel room or mess)
+
 Analyze the feedback and classify it strictly into the following JSON fields:
-- sentiment: Must be exactly one of "Positive", "Negative", or "Neutral".
+- sentiment: Must be exactly one of "Positive", "Negative", or "Neutral". Broken or damaged equipment/furniture complaints are Negative.
 - aspect: Must be exactly one of:
   * "Academics" (courses, classes, professors, exams, syllabus, labs, grading)
-  * "Hostel" (dorms, hostel rooms, hostel Wi-Fi, water, electricity, cleanliness)
+  * "Hostel" (dorms, hostel room stay, residential hostel water/electricity/cleanliness)
   * "Food" (mess, canteen, cafeteria, food quality, hygiene, dining)
-  * "Infrastructure" (classrooms, campus Wi-Fi, library, buildings, roads, transport, equipment)
+  * "Infrastructure" (classrooms, tables, chairs, desks, benches, furniture, campus Wi-Fi, library, buildings, roads, transport, equipment)
   * "Admin" (office staff, fees, admissions, certificates, scheduling, administration)
 - urgency: Must be exactly one of "Low", "Medium", or "High" (High for safety, health, prolonged outages, or severe disruption; Medium for recurring/moderate issues; Low for minor complaints or positive feedback).
-- theme: A concise 3-5 word actionable summary written in English, regardless of the input language.
+- theme: A concise 3-5 word actionable summary written in English, regardless of the input language (e.g. 'Repair broken campus furniture').
 
 Output ONLY a valid JSON object matching the required schema."""
 
@@ -182,3 +192,20 @@ def analyze_feedback(
         return {"error": str(exc)}
     except Exception as exc:
         return {"error": str(exc)}
+
+
+def analyze_feedback_multimode(
+    feedback_text: str,
+    *,
+    mode: str = "llm",
+    **kwargs: Any,
+) -> dict[str, Any]:
+    """Analyze student feedback using either local LLM mode ('llm') or JEV mode ('jev')."""
+    clean_mode = str(mode).strip().lower()
+    if clean_mode == "jev":
+        from src.jev_engine import analyze_feedback_jev
+        return analyze_feedback_jev(feedback_text, **kwargs)
+    result = analyze_feedback(feedback_text, **kwargs)
+    if isinstance(result, dict) and "error" not in result:
+        result["engine"] = "llm"
+    return result

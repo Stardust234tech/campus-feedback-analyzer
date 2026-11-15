@@ -8,7 +8,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from app import detect_language, process_feedback_submission
-from src.db_manager import clear_chroma_cache, get_all_feedback, store_feedback
+from src.db_manager import clear_chroma_cache, clear_faiss_cache, get_all_feedback, store_feedback
 
 APP_PATH = Path(__file__).resolve().parent.parent / "app.py"
 
@@ -17,14 +17,25 @@ APP_PATH = Path(__file__).resolve().parent.parent / "app.py"
 def _isolated_storage(monkeypatch, tmp_path):
     monkeypatch.setenv("SQLITE_DB_PATH", str(tmp_path / "test_app.db"))
     monkeypatch.setenv("CHROMA_DB_PATH", str(tmp_path / "test_chroma"))
+    monkeypatch.setenv("FAISS_INDEX_PATH", str(tmp_path / "test_app.index"))
+    clear_chroma_cache()
+    clear_faiss_cache()
     yield
     clear_chroma_cache()
+    clear_faiss_cache()
 
 
 def test_detect_language_handles_english_hindi_tamil_and_edge_cases():
     assert detect_language("The hostel Wi-Fi has been down for three days.") == "en"
     assert detect_language("हॉस्टल में पानी नहीं आ रहा है।") == "hi"
     assert detect_language("நூலகம் நன்றாக உள்ளது.") == "ta"
+    assert detect_language("sapadu nalla ille") == "te"
+    assert detect_language("khana acha nhi hain") == "he"
+    assert detect_language("table odanjuduchu") == "te"
+    assert detect_language("hostel wifi romba slow ah irukku") == "te"
+    assert detect_language("mess me khana bilkul kharab hai") == "he"
+    assert detect_language("professors romba nalla teach panranga") == "te"
+    assert detect_language("professors bohot acha padhate hain") == "he"
     assert detect_language("") == "unknown"
     assert detect_language("   ") == "unknown"
     assert detect_language("!!!") == "unknown"
@@ -172,3 +183,106 @@ def test_streamlit_app_semantic_search_and_evaluation(monkeypatch):
     at.button(key="run_eval_btn").click().run()
     assert not at.exception
     assert any("Cross-language performance gap" in w.value for w in at.warning)
+
+
+def test_process_feedback_submission_jev_mode(monkeypatch):
+    monkeypatch.setattr(
+        "app.analyze_feedback_jev",
+        lambda text, **kwargs: {
+            "sentiment": "Negative",
+            "aspect": "Food",
+            "urgency": "Medium",
+            "theme": "Improve mess food quality",
+            "engine": "jev",
+        },
+    )
+    monkeypatch.setattr("app.get_embedding", lambda text: [0.0, 1.0, 0.0])
+
+    row_id, lang, ai_results = process_feedback_submission(
+        "sapadu nalla ille",
+        mode="jev",
+        api_key="test-key",
+    )
+
+    assert row_id == 1
+    assert lang == "te"
+    assert ai_results["engine"] == "jev"
+    assert ai_results["aspect"] == "Food"
+
+    rows = get_all_feedback()
+    assert len(rows) == 1
+    assert rows[0]["engine"] == "jev"
+    assert rows[0]["theme"] == "Improve mess food quality"
+
+
+def test_streamlit_app_dual_mode_buttons_and_jev_submit(monkeypatch):
+    monkeypatch.setattr(
+        "src.jev_engine.analyze_feedback_jev",
+        lambda text, **kwargs: {
+            "sentiment": "Negative",
+            "aspect": "Food",
+            "urgency": "High",
+            "theme": "Improve mess food quality",
+            "engine": "jev",
+        },
+    )
+    monkeypatch.setattr("src.embedding_engine.get_embedding", lambda text: [0.2] * 384)
+
+    at = AppTest.from_file(APP_PATH, default_timeout=30).run()
+
+    # Toggle to JEV mode via tab button
+    at.button(key="tab_mode_jev_btn").click().run()
+    assert not at.exception
+    assert any("JEV Mode Active" in s.value for s in at.info)
+
+    # Input feedback and click Submit with JEV
+    at.text_area(key="student_feedback_input").input("sapadu romba mosam")
+    at.button(key="submit_jev_btn").click().run()
+
+    assert not at.exception
+    assert any("submitted successfully via **⚡ JEV Mode**" in s.value for s in at.success)
+
+    # Verify admin table has the record with engine='jev'
+    at2 = AppTest.from_file(APP_PATH, default_timeout=30).run()
+    assert not at2.exception
+    assert len(at2.dataframe) == 1
+    df_displayed = at2.dataframe[0].value
+    assert "engine" in df_displayed.columns
+    assert df_displayed["engine"].iloc[0] == "jev"
+
+
+def test_streamlit_app_evaluation_comparison_mode(monkeypatch):
+    monkeypatch.setattr(
+        "src.evaluation.compare_engines_evaluation",
+        lambda *args, **kwargs: {
+            "llm": {
+                "sentiment": {"global_f1": 0.85, "max_language_gap": 0.1, "worst_language": "ta", "best_language": "en", "language_breakdown": {"en": 0.9, "ta": 0.8}},
+                "aspect": {"global_f1": 0.82, "max_language_gap": 0.08, "worst_language": "ta", "best_language": "en", "language_breakdown": {"en": 0.85, "ta": 0.77}},
+                "total_samples": 10,
+                "error_count": 0,
+            },
+            "jev": {
+                "sentiment": {"global_f1": 0.92, "max_language_gap": 0.05, "worst_language": "ta", "best_language": "en", "language_breakdown": {"en": 0.95, "ta": 0.9}},
+                "aspect": {"global_f1": 0.89, "max_language_gap": 0.06, "worst_language": "ta", "best_language": "en", "language_breakdown": {"en": 0.92, "ta": 0.86}},
+                "total_samples": 10,
+                "error_count": 0,
+            },
+            "comparison": {
+                "sentiment_f1": {"llm": 0.85, "jev": 0.92, "delta": 0.07},
+                "aspect_f1": {"llm": 0.82, "jev": 0.89, "delta": 0.07},
+                "sentiment_accuracy": {"llm": 0.85, "jev": 0.92, "delta": 0.07},
+                "aspect_accuracy": {"llm": 0.82, "jev": 0.89, "delta": 0.07},
+                "latency": {"llm_total": 4.5, "jev_total": 0.8, "llm_avg": 0.45, "jev_avg": 0.08},
+                "total_samples": 10,
+            },
+        },
+    )
+
+    at = AppTest.from_file(APP_PATH, default_timeout=30).run()
+    at.radio(key="eval_engine_choice").set_value("⚖️ Compare Both (LLM vs JEV)").run()
+    at.button(key="run_eval_btn").click().run()
+
+    assert not at.exception
+    assert any("Head-to-Head Comparison: LLM vs JEV" in md.value for md in at.markdown)
+
+

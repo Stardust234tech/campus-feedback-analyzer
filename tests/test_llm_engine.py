@@ -187,6 +187,21 @@ def test_analyze_feedback_handles_client_exception():
             "Positive",
             {"Academics"},
         ),
+        (
+            "sapadu nalla ille",
+            "Negative",
+            {"Food"},
+        ),
+        (
+            "khana acha nhi hain",
+            "Negative",
+            {"Food"},
+        ),
+        (
+            "table odanjuduchu",
+            "Negative",
+            {"Infrastructure"},
+        ),
     ],
 )
 def test_analyze_feedback_live_multilingual(feedback_text, expected_sentiment, allowed_aspects):
