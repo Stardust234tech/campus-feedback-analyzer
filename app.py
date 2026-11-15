@@ -460,6 +460,14 @@ def _render_student_tab() -> None:
                 return
             except Exception as exc:
                 st.error(f"Submission failed: {exc}")
+                if quick_mode == "jev":
+                    st.warning(
+                        "⚡ **JEV Mode requires an active internet connection and reachable cloud endpoint**.\n\n"
+                        "Click below to switch to **🤖 LLM Mode (Local Ollama)** to submit using 100% offline local inference."
+                    )
+                    if st.button("🤖 Switch to Local LLM Mode", key="fallback_quick_llm_btn"):
+                        st.session_state["analysis_mode"] = "llm"
+                        st.rerun()
                 return
 
     if analyze_clicked:
@@ -482,6 +490,14 @@ def _render_student_tab() -> None:
                 )
                 if "error" in ai_results:
                     st.error(f"Analysis failed: {ai_results['error']}")
+                    if current_mode == "jev":
+                        st.warning(
+                            "⚡ **JEV Mode requires an active internet connection and reachable cloud endpoint** (`opencode.ai`).\n\n"
+                            "Click below to switch to **🤖 LLM Mode (Local Ollama)** to run 100% offline without internet or external API calls."
+                        )
+                        if st.button("🤖 Switch to Local LLM Mode & Proceed", key="fallback_step1_llm_btn", type="primary"):
+                            st.session_state["analysis_mode"] = "llm"
+                            st.rerun()
                     return
 
                 st.session_state["ticket_draft"] = {

@@ -197,4 +197,13 @@ def analyze_feedback_jev(
             "engine": "jev",
         }
     except Exception as exc:
+        err_str = str(exc)
+        if "getaddrinfo" in err_str or "11001" in err_str:
+            return {
+                "error": (
+                    f"JEV API request failed: [Errno 11001] getaddrinfo failed. "
+                    f"Cannot resolve hostname for '{resolved_endpoint}'. "
+                    "Please check your internet connection or switch to 🤖 LLM Mode (Local Ollama) to run 100% offline."
+                )
+            }
         return {"error": f"JEV API request failed: {exc}"}
