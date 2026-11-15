@@ -120,6 +120,7 @@ CAMPUS_HOSTELS: list[str] = [
 
 
 OCCURRENCE_TIMEFRAME_OPTIONS: list[str] = [
+    "Happened the first time",
     "Today / Just started",
     "From the past 2 days",
     "From the past 5 days",
@@ -129,6 +130,9 @@ OCCURRENCE_TIMEFRAME_OPTIONS: list[str] = [
     "A month",
     "More than a month",
     "Everyday / Daily recurring",
+    "Frequently",
+    "Once in a while",
+    "Not frequently (but occasionally)",
     "From when semester began",
 ]
 
@@ -138,13 +142,13 @@ ASPECT_FOLLOWUP_QUESTIONS: dict[str, list[dict[str, Any]]] = {
         {"key": "faculty_name", "label": "Faculty Name", "type": "text", "placeholder": "e.g. Dr. Ramesh Kumar"},
         {"key": "faculty_dept", "label": "Faculty Department", "type": "text", "placeholder": "e.g. Computer Science & Engineering"},
         {"key": "subject_name", "label": "Course / Subject Name", "type": "text", "placeholder": "e.g. Data Structures & Algorithms"},
-        {"key": "timeframe", "label": "How long has this issue persisted?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
+        {"key": "timeframe", "label": "How long or often has this occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
         {"key": "grievance_nature", "label": "Specific Nature of Issue", "type": "select", "options": ["Rude / unprofessional behavior", "Teaching clarity / pace issue", "Attendance discrepancy", "Biased / delayed grading", "Other"]},
     ],
     "Food": [
         {"key": "mess_hostel", "label": "Mess / Hostel Dining Facility", "type": "select", "options": [*CAMPUS_HOSTELS, "Campus Central Canteen / Food Court", "Tech Park Food Court", "Other Campus Canteen"]},
         {"key": "meal_type", "label": "Meal Type", "type": "select", "options": ["Breakfast", "Lunch", "Snacks", "Dinner", "All Meals"]},
-        {"key": "timeframe", "label": "How long has this issue persisted?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
+        {"key": "timeframe", "label": "How long or often has this occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
         {"key": "food_issue", "label": "Specific Food Issue", "type": "select", "options": ["Taste & preparation quality", "Stale / uncooked food", "Hygiene / foreign particle / pest", "Shortage of food", "Water cooler hygiene"]},
         {"key": "health_impact", "label": "Did this cause any sickness or health issue?", "type": "select", "options": ["No", "Yes - Mild stomach upset", "Yes - Severe / visited clinic"]},
     ],
@@ -159,7 +163,7 @@ ASPECT_FOLLOWUP_QUESTIONS: dict[str, list[dict[str, Any]]] = {
         {"key": "hostel_name", "label": "Hostel / Block Name", "type": "select", "options": CAMPUS_HOSTELS},
         {"key": "room_number", "label": "Room Number", "type": "text", "placeholder": "e.g. Room 312, 104-B"},
         {"key": "hostel_issue_type", "label": "Category of Hostel Concern", "type": "select", "options": ["Roommate conflict / change request", "Hostel cleanliness & common areas", "Curfew / in-time / gate pass rules", "Dorm maintenance visit needed", "Noise disturbance / quiet hours", "Other"]},
-        {"key": "timeframe", "label": "How long has this issue persisted?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
+        {"key": "timeframe", "label": "How long or often has this occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
         {"key": "warden_contacted", "label": "Have you contacted the warden/caretaker?", "type": "select", "options": ["Not yet", "Yes - Awaiting action", "Yes - No response received"]},
     ],
     "Electrical & Plumbing": [
@@ -167,13 +171,13 @@ ASPECT_FOLLOWUP_QUESTIONS: dict[str, list[dict[str, Any]]] = {
         {"key": "elec_plumb_room", "label": "Room / Washroom / Lab Location", "type": "text", "placeholder": "e.g. Room 204, or 3rd Floor Washroom"},
         {"key": "fixture_type", "label": "Faulty Fixture / Appliance", "type": "select", "options": ["Ceiling Fan", "Tube light / bulb", "Air Conditioner (AC)", "Flush / toilet tank", "Water tap / shower", "Power socket / switch", "Water geyser / cooler"]},
         {"key": "fault_type", "label": "Type of Fault", "type": "select", "options": ["Completely dead / not turning on", "Water leakage / flooding", "Sparking / electrical burning smell", "Low water pressure / no water", "Making abnormal noise"]},
-        {"key": "timeframe", "label": "How long has this fault persisted?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
+        {"key": "timeframe", "label": "How long or often has this fault occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
     ],
     "Academics": [
         {"key": "degree_sem", "label": "Degree & Semester", "type": "text", "placeholder": "e.g. B.Tech CSE 5th Semester"},
         {"key": "course_affected", "label": "Affected Subject or Course Code", "type": "text", "placeholder": "e.g. CS301 Database Systems"},
         {"key": "academic_issue", "label": "Category of Academic Grievance", "type": "select", "options": ["Timetable clash", "Syllabus not completed on time", "Attendance tracking discrepancy", "Exam scheduling clash", "Lab session shortage"]},
-        {"key": "timeframe", "label": "How long has this issue persisted?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
+        {"key": "timeframe", "label": "How long or often has this occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
         {"key": "rep_informed", "label": "Has Class Representative / HOD been informed?", "type": "select", "options": ["No", "Yes - In discussion", "Yes - Unresolved"]},
     ],
     "Internet & IT": [
@@ -181,20 +185,20 @@ ASPECT_FOLLOWUP_QUESTIONS: dict[str, list[dict[str, Any]]] = {
         {"key": "network_name", "label": "Network or System Affected", "type": "select", "options": ["Campus-Student Wi-Fi", "Hostel Wi-Fi", "Lab LAN Connection", "Student ERP / LMS Portal", "Campus Email System"]},
         {"key": "device_type", "label": "Device Used", "type": "select", "options": ["Laptop (Windows/Mac/Linux)", "Mobile Phone (Android/iOS)", "Lab Desktop"]},
         {"key": "error_nature", "label": "Nature of Issue", "type": "select", "options": ["Cannot authenticate / captive portal error", "Connected without internet access", "Severely low speed / high latency", "Frequent disconnection"]},
-        {"key": "timeframe", "label": "How long has the network issue persisted?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
+        {"key": "timeframe", "label": "How long or often has this network issue occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
     ],
     "Library": [
         {"key": "lib_floor", "label": "Library Section / Floor", "type": "text", "placeholder": "e.g. Reference Section, 2nd Floor"},
         {"key": "book_info", "label": "Book Title / Accession Number (if applicable)", "type": "text", "placeholder": "e.g. Introduction to Algorithms (CLRS)"},
         {"key": "lib_issue", "label": "Library Grievance Type", "type": "select", "options": ["Book copy unavailable / out of stock", "Fine / return discrepancy", "Reading hall noise / lack of silence", "AC / lighting / plug point issue in study hall", "Digital library portal access error"]},
-        {"key": "timeframe", "label": "How long has this issue persisted?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
+        {"key": "timeframe", "label": "How long or often has this occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
         {"key": "lib_staff_contacted", "label": "Reported to Librarian on duty?", "type": "select", "options": ["No", "Yes"]},
     ],
     "Transport": [
         {"key": "bus_route", "label": "Bus Route Number or Shuttle Route", "type": "text", "placeholder": "e.g. Route 24 (Tambaram to Campus)"},
         {"key": "travel_direction", "label": "Direction of Travel", "type": "select", "options": ["Morning commute to campus", "Evening commute from campus", "Campus internal shuttle"]},
         {"key": "transport_issue", "label": "Specific Transport Issue", "type": "select", "options": ["Bus delayed / arrived late", "Severe overcrowding / no seats", "Skipped designated bus stop", "Driver rash driving / speed", "AC / mechanical failure"]},
-        {"key": "timeframe", "label": "How long has this issue persisted?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
+        {"key": "timeframe", "label": "How long or often has this occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
         {"key": "vehicle_number", "label": "Bus Registration / Fleet Number (if known)", "type": "text", "placeholder": "e.g. TN-09-AB-1234 or Fleet #12"},
     ],
     "Admin & Accounts": [

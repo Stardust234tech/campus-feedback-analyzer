@@ -278,6 +278,7 @@ def test_campus_hostels_dropdown_in_followup_questions():
 
 def test_occurrence_timeframe_options_in_all_aspects():
     expected_options = [
+        "Happened the first time",
         "Today / Just started",
         "From the past 2 days",
         "From the past 5 days",
@@ -287,6 +288,9 @@ def test_occurrence_timeframe_options_in_all_aspects():
         "A month",
         "More than a month",
         "Everyday / Daily recurring",
+        "Frequently",
+        "Once in a while",
+        "Not frequently (but occasionally)",
         "From when semester began",
     ]
     assert OCCURRENCE_TIMEFRAME_OPTIONS == expected_options
