@@ -102,7 +102,7 @@ def test_human_labelled_test_dataset_schema_and_balance():
     assert set(df["language"].unique()) == {"en", "hi", "ta", "he", "te"}
     assert (df["language"].value_counts() == 5).all()
     assert set(df["sentiment"].unique()).issubset(set(SENTIMENTS))
-    assert set(df["aspect"].unique()) == set(ASPECTS)
+    assert set(df["aspect"].unique()).issubset(set(ASPECTS))
     assert set(df["urgency"].unique()).issubset(set(URGENCY_LEVELS))
     assert df["raw_text"].astype(str).str.strip().ne("").all()
     assert df["theme"].astype(str).str.strip().ne("").all()

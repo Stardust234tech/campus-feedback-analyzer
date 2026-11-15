@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from contextlib import closing
 from datetime import datetime, timezone
+import json
 import os
 from pathlib import Path
 import sqlite3
@@ -91,12 +92,16 @@ def init_relational_db(db_path: str | Path | None = None) -> sqlite3.Connection:
         CREATE TABLE IF NOT EXISTS feedback (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             timestamp TEXT NOT NULL,
+            name TEXT NOT NULL DEFAULT '',
+            roll_number TEXT NOT NULL DEFAULT '',
+            department TEXT NOT NULL DEFAULT '',
             raw_text TEXT NOT NULL,
             language TEXT NOT NULL,
             sentiment TEXT,
             aspect TEXT,
             urgency TEXT,
             theme TEXT,
+            details TEXT NOT NULL DEFAULT '{}',
             human_verified INTEGER NOT NULL DEFAULT 0,
             embedding BLOB,
             engine TEXT NOT NULL DEFAULT 'llm'
@@ -104,16 +109,21 @@ def init_relational_db(db_path: str | Path | None = None) -> sqlite3.Connection:
         """
     )
 
-    # Forward-compatible migration if an existing table lacks theme, embedding, or engine columns
+    # Forward-compatible migration if an existing table lacks new columns
     existing_columns = {
         row[1] for row in cursor.execute("PRAGMA table_info(feedback)").fetchall()
     }
-    if "theme" not in existing_columns:
-        cursor.execute("ALTER TABLE feedback ADD COLUMN theme TEXT")
-    if "embedding" not in existing_columns:
-        cursor.execute("ALTER TABLE feedback ADD COLUMN embedding BLOB")
-    if "engine" not in existing_columns:
-        cursor.execute("ALTER TABLE feedback ADD COLUMN engine TEXT NOT NULL DEFAULT 'llm'")
+    for col, col_type in [
+        ("name", "TEXT NOT NULL DEFAULT ''"),
+        ("roll_number", "TEXT NOT NULL DEFAULT ''"),
+        ("department", "TEXT NOT NULL DEFAULT ''"),
+        ("details", "TEXT NOT NULL DEFAULT '{}'"),
+        ("theme", "TEXT"),
+        ("embedding", "BLOB"),
+        ("engine", "TEXT NOT NULL DEFAULT 'llm'"),
+    ]:
+        if col not in existing_columns:
+            cursor.execute(f"ALTER TABLE feedback ADD COLUMN {col} {col_type}")
 
     conn.commit()
     return conn
@@ -237,6 +247,10 @@ def store_feedback(
     ai_json: dict[str, Any],
     embedding: Sequence[float],
     *,
+    name: str = "",
+    roll_number: str = "",
+    department: str = "",
+    details: dict[str, Any] | str | None = None,
     db_path: str | Path | None = None,
     chroma_path: str | Path | None = None,
     index_path: str | Path | None = None,
@@ -272,6 +286,12 @@ def store_feedback(
     theme = str(ai_json.get("theme") or "")
     resolved_engine = str(engine or ai_json.get("engine") or "llm").strip().lower()
 
+    details_str = "{}"
+    if isinstance(details, dict):
+        details_str = json.dumps(details, ensure_ascii=False)
+    elif isinstance(details, str) and details.strip():
+        details_str = details.strip()
+
     active_collection = (
         collection
         if collection is not None
@@ -289,10 +309,28 @@ def store_feedback(
             cursor = conn.cursor()
             cursor.execute(
                 """
-                INSERT INTO feedback (timestamp, raw_text, language, sentiment, aspect, urgency, theme, embedding, engine)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO feedback (
+                    timestamp, name, roll_number, department, raw_text,
+                    language, sentiment, aspect, urgency, theme, details,
+                    embedding, engine
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (timestamp, cleaned_text, cleaned_language, sentiment, aspect, urgency, theme, vec_blob, resolved_engine),
+                (
+                    timestamp,
+                    name.strip(),
+                    roll_number.strip(),
+                    department.strip(),
+                    cleaned_text,
+                    cleaned_language,
+                    sentiment,
+                    aspect,
+                    urgency,
+                    theme,
+                    details_str,
+                    vec_blob,
+                    resolved_engine,
+                ),
             )
             row_id = int(cursor.lastrowid)
 
@@ -301,6 +339,9 @@ def store_feedback(
                 documents=[cleaned_text],
                 metadatas=[
                     {
+                        "name": name.strip(),
+                        "roll_number": roll_number.strip(),
+                        "department": department.strip(),
                         "language": cleaned_language,
                         "sentiment": sentiment,
                         "aspect": aspect,
@@ -349,13 +390,15 @@ def get_all_feedback(
         cursor = conn.cursor()
         if limit is not None:
             rows = cursor.execute(
-                "SELECT id, timestamp, raw_text, language, sentiment, aspect, urgency, theme, human_verified, engine "
+                "SELECT id, timestamp, name, roll_number, department, raw_text, language, "
+                "sentiment, aspect, urgency, theme, details, human_verified, engine "
                 "FROM feedback ORDER BY id DESC LIMIT ?",
                 (limit,),
             ).fetchall()
         else:
             rows = cursor.execute(
-                "SELECT id, timestamp, raw_text, language, sentiment, aspect, urgency, theme, human_verified, engine "
+                "SELECT id, timestamp, name, roll_number, department, raw_text, language, "
+                "sentiment, aspect, urgency, theme, details, human_verified, engine "
                 "FROM feedback ORDER BY id DESC"
             ).fetchall()
 
@@ -363,6 +406,13 @@ def get_all_feedback(
     for row in rows:
         item = dict(row)
         item["human_verified"] = bool(item["human_verified"])
+        if "details" in item and isinstance(item["details"], str):
+            try:
+                item["details_dict"] = json.loads(item["details"])
+            except Exception:
+                item["details_dict"] = {}
+        else:
+            item["details_dict"] = {}
         results.append(item)
     return results
 
@@ -431,12 +481,14 @@ def search_feedback_faiss(
             if row_id == -1:
                 continue
             row = cursor.execute(
-                "SELECT id, timestamp, raw_text, language, sentiment, aspect, urgency, theme, human_verified, engine "
+                "SELECT id, timestamp, name, roll_number, department, raw_text, language, "
+                "sentiment, aspect, urgency, theme, details, human_verified, engine "
                 "FROM feedback WHERE id = ?",
                 (int(row_id),),
             ).fetchone()
             if row:
                 sim = float(score)
+                row_keys = row.keys()
                 results.append(
                     {
                         "id": int(row["id"]),
@@ -444,14 +496,18 @@ def search_feedback_faiss(
                         "similarity": max(0.0, min(1.0, sim)),
                         "distance": max(0.0, 1.0 - sim),
                         "metadata": {
+                            "name": row["name"] if "name" in row_keys else "",
+                            "roll_number": row["roll_number"] if "roll_number" in row_keys else "",
+                            "department": row["department"] if "department" in row_keys else "",
                             "language": row["language"],
                             "sentiment": row["sentiment"],
                             "aspect": row["aspect"],
                             "urgency": row["urgency"],
                             "theme": row["theme"],
+                            "details": row["details"] if "details" in row_keys else "{}",
                             "timestamp": row["timestamp"],
                             "human_verified": bool(row["human_verified"]),
-                            "engine": row["engine"] if "engine" in row.keys() else "llm",
+                            "engine": row["engine"] if "engine" in row_keys else "llm",
                         },
                     }
                 )

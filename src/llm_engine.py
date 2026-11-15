@@ -20,11 +20,40 @@ DEFAULT_OLLAMA_MODEL = "qwen2.5:1.5b"
 DEFAULT_OLLAMA_HOST = "http://localhost:11434"
 
 SENTIMENTS = ("Positive", "Negative", "Neutral")
-ASPECTS = ("Academics", "Hostel", "Food", "Infrastructure", "Admin")
+ASPECTS = (
+    "Food",
+    "Hostel",
+    "Academics",
+    "Faculty",
+    "Infrastructure",
+    "Electrical & Plumbing",
+    "Internet & IT",
+    "Library",
+    "Transport",
+    "Admin & Accounts",
+)
 URGENCY_LEVELS = ("Low", "Medium", "High")
 
 _SENTIMENT_LOOKUP = {value.lower(): value for value in SENTIMENTS}
-_ASPECT_LOOKUP = {value.lower(): value for value in ASPECTS}
+_ASPECT_LOOKUP = {
+    value.lower(): value for value in ASPECTS
+}
+# Helpful aliases for legacy/shorthand matches
+_ASPECT_LOOKUP.update({
+    "admin": "Admin & Accounts",
+    "accounts": "Admin & Accounts",
+    "finance": "Admin & Accounts",
+    "electrical": "Electrical & Plumbing",
+    "plumbing": "Electrical & Plumbing",
+    "wifi": "Internet & IT",
+    "internet": "Internet & IT",
+    "it": "Internet & IT",
+    "bus": "Transport",
+    "prof": "Faculty",
+    "professor": "Faculty",
+    "teachers": "Faculty",
+    "teacher": "Faculty",
+})
 _URGENCY_LOOKUP = {value.lower(): value for value in URGENCY_LEVELS}
 
 _CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
@@ -37,22 +66,109 @@ The student feedback may be written in:
 - Code-mixed text (mixing English with Hindi or Tamil words).
 
 Understand Romanized Hindi (Hinglish) and Romanized Tamil (Tanglish) vocabulary and polarity carefully without hallucinating:
-- Positive examples: 'professors romba nalla teach panranga' / 'bohot acha padhate hain' -> Positive, Academics
+- Positive examples: 'professors romba nalla teach panranga' / 'bohot acha padhate hain' -> Positive, Faculty
 - Negative examples: 'sapadu nalla ille' / 'khana acha nhi hain' -> Negative, Food
-- Broken/damage complaints: 'table odanjuduchu' / 'chair tut gaya' / 'fan kharab' -> Negative sentiment, Infrastructure (unless explicitly stated as hostel room or mess)
+- Broken/damage furniture complaints: 'table odanjuduchu' / 'chair tut gaya' -> Negative sentiment, Infrastructure
+- Electrical/water complaints: 'fan kharab' / 'light not working' / 'flush not working' -> Negative, Electrical & Plumbing
+- Rude behavior/teaching: 'faculty is rude' / 'professor rushed syllabus' -> Negative, Faculty
 
 Analyze the feedback and classify it strictly into the following JSON fields:
 - sentiment: Must be exactly one of "Positive", "Negative", or "Neutral". Broken or damaged equipment/furniture complaints are Negative.
-- aspect: Must be exactly one of:
-  * "Academics" (courses, classes, professors, exams, syllabus, labs, grading)
-  * "Hostel" (dorms, hostel room stay, residential hostel water/electricity/cleanliness)
-  * "Food" (mess, canteen, cafeteria, food quality, hygiene, dining)
-  * "Infrastructure" (classrooms, tables, chairs, desks, benches, furniture, campus Wi-Fi, library, buildings, roads, transport, equipment)
-  * "Admin" (office staff, fees, admissions, certificates, scheduling, administration)
+- aspect: Must be exactly one of the 10 predefined campus aspects:
+  * "Food" (mess food, canteens, cafeterias, meal quality, hygiene, dining)
+  * "Hostel" (dorms, hostel room stay, roommate issues, night curfew, dorm rules)
+  * "Academics" (courses, syllabus, attendance, timetable, curriculum, exams, grading)
+  * "Faculty" (professors, teaching clarity, teacher attitude, lectures, doubts)
+  * "Infrastructure" (classrooms, furniture, tables, chairs, desks, benches, campus buildings, roads)
+  * "Electrical & Plumbing" (fans, lights, AC, power outages, water supply, washrooms, flush, taps)
+  * "Internet & IT" (Wi-Fi, LAN, college portal, lab computers, network downtime)
+  * "Library" (library books, quiet study hall, digital resources, access)
+  * "Transport" (college buses, vans, shuttles, campus parking)
+  * "Admin & Accounts" (fees, receipts, ID cards, certificates, scholarships, office administration)
 - urgency: Must be exactly one of "Low", "Medium", or "High" (High for safety, health, prolonged outages, or severe disruption; Medium for recurring/moderate issues; Low for minor complaints or positive feedback).
 - theme: A concise 3-5 word actionable summary written in English, regardless of the input language (e.g. 'Repair broken campus furniture').
 
 Output ONLY a valid JSON object matching the required schema."""
+
+
+ASPECT_FOLLOWUP_QUESTIONS: dict[str, list[dict[str, Any]]] = {
+    "Faculty": [
+        {"key": "faculty_name", "label": "Faculty Name", "type": "text", "placeholder": "e.g. Dr. Ramesh Kumar"},
+        {"key": "faculty_dept", "label": "Faculty Department", "type": "text", "placeholder": "e.g. Computer Science & Engineering"},
+        {"key": "subject_name", "label": "Course / Subject Name", "type": "text", "placeholder": "e.g. Data Structures & Algorithms"},
+        {"key": "incident_time", "label": "Date and Time of Occurrence", "type": "text", "placeholder": "e.g. Monday 10:00 AM class"},
+        {"key": "grievance_nature", "label": "Specific Nature of Issue", "type": "select", "options": ["Rude / unprofessional behavior", "Teaching clarity / pace issue", "Attendance discrepancy", "Biased / delayed grading", "Other"]},
+    ],
+    "Food": [
+        {"key": "mess_name", "label": "Mess or Canteen Facility", "type": "text", "placeholder": "e.g. North Mess, Central Canteen"},
+        {"key": "meal_type", "label": "Meal Type", "type": "select", "options": ["Breakfast", "Lunch", "Snacks", "Dinner", "All Meals"]},
+        {"key": "meal_date", "label": "Date of Occurrence", "type": "text", "placeholder": "e.g. Today / Nov 15 Lunch"},
+        {"key": "food_issue", "label": "Specific Food Issue", "type": "select", "options": ["Taste & preparation quality", "Stale / uncooked food", "Hygiene / foreign particle / pest", "Shortage of food", "Water cooler hygiene"]},
+        {"key": "health_impact", "label": "Did this cause any sickness or health issue?", "type": "select", "options": ["No", "Yes - Mild stomach upset", "Yes - Severe / visited clinic"]},
+    ],
+    "Infrastructure": [
+        {"key": "infra_location", "label": "Specific Campus Location (Building & Room No.)", "type": "text", "placeholder": "e.g. Tech Park, 4th Floor, Room 402"},
+        {"key": "damaged_item", "label": "Damaged Item or Structure", "type": "text", "placeholder": "e.g. Table #14, Student bench, Window pane, Door latch"},
+        {"key": "damage_extent", "label": "Extent of Damage", "type": "select", "options": ["Completely broken / unusable", "Unstable / wobbly", "Minor damage / cosmetic crack"]},
+        {"key": "safety_risk", "label": "Is this a physical safety hazard to students?", "type": "select", "options": ["No", "Moderate risk (sharp edge/tripping)", "High danger (immediate hazard)"]},
+        {"key": "pending_duration", "label": "How long has this been broken?", "type": "select", "options": ["Discovered today", "2 to 5 days", "More than a week"]},
+    ],
+    "Hostel": [
+        {"key": "hostel_block_room", "label": "Hostel Block & Room Number", "type": "text", "placeholder": "e.g. Block C, Room 312"},
+        {"key": "hostel_issue_type", "label": "Category of Hostel Concern", "type": "select", "options": ["Roommate conflict / change request", "Hostel cleanliness & common areas", "Curfew / in-time / gate pass rules", "Dorm maintenance visit needed", "Noise disturbance / quiet hours"]},
+        {"key": "duration", "label": "Duration of Issue", "type": "select", "options": ["First time today", "Occurring for a few days", "Persistent / recurring issue"]},
+        {"key": "warden_contacted", "label": "Have you contacted the warden/caretaker?", "type": "select", "options": ["Not yet", "Yes - Awaiting action", "Yes - No response received"]},
+        {"key": "action_requested", "label": "Action Requested from Management", "type": "text", "placeholder": "e.g. Approve room transfer / inspect corridor"},
+    ],
+    "Electrical & Plumbing": [
+        {"key": "elec_plumb_location", "label": "Exact Location (Room, Lab, or Floor Washroom)", "type": "text", "placeholder": "e.g. Hostel Block B Room 204, or 3rd Floor Washroom"},
+        {"key": "fixture_type", "label": "Faulty Fixture / Appliance", "type": "select", "options": ["Ceiling Fan", "Tube light / bulb", "Air Conditioner (AC)", "Flush / toilet tank", "Water tap / shower", "Power socket / switch", "Water geyser / cooler"]},
+        {"key": "fault_type", "label": "Type of Fault", "type": "select", "options": ["Completely dead / not turning on", "Water leakage / flooding", "Sparking / electrical burning smell", "Low water pressure / no water", "Making abnormal noise"]},
+        {"key": "risk_present", "label": "Is there active water overflow or shock risk?", "type": "select", "options": ["No", "Yes - Water overflow", "Yes - Electrical shock/spark risk"]},
+        {"key": "fault_duration", "label": "Duration of Fault", "type": "text", "placeholder": "e.g. Since yesterday morning"},
+    ],
+    "Academics": [
+        {"key": "degree_sem", "label": "Degree & Semester", "type": "text", "placeholder": "e.g. B.Tech CSE 5th Semester"},
+        {"key": "course_affected", "label": "Affected Subject or Course Code", "type": "text", "placeholder": "e.g. CS301 Database Systems"},
+        {"key": "academic_issue", "label": "Category of Academic Grievance", "type": "select", "options": ["Timetable clash", "Syllabus not completed on time", "Attendance tracking discrepancy", "Exam scheduling clash", "Lab session shortage"]},
+        {"key": "rep_informed", "label": "Has Class Representative / HOD been informed?", "type": "select", "options": ["No", "Yes - In discussion", "Yes - Unresolved"]},
+        {"key": "academic_remedy", "label": "Suggested Resolution", "type": "text", "placeholder": "e.g. Reschedule lab slot / arrange remedial lecture"},
+    ],
+    "Internet & IT": [
+        {"key": "net_location", "label": "Location of Network Problem", "type": "text", "placeholder": "e.g. Tech Park 2nd Floor, or Hostel Block D"},
+        {"key": "network_name", "label": "Network or System Affected", "type": "select", "options": ["Campus-Student Wi-Fi", "Hostel Wi-Fi", "Lab LAN Connection", "Student ERP / LMS Portal", "Campus Email System"]},
+        {"key": "device_type", "label": "Device Used", "type": "select", "options": ["Laptop (Windows/Mac/Linux)", "Mobile Phone (Android/iOS)", "Lab Desktop"]},
+        {"key": "error_nature", "label": "Nature of Issue", "type": "select", "options": ["Cannot authenticate / captive portal error", "Connected without internet access", "Severely low speed / high latency", "Frequent disconnection"]},
+        {"key": "net_duration", "label": "Downtime Duration", "type": "text", "placeholder": "e.g. Past 3 days continuously"},
+    ],
+    "Library": [
+        {"key": "lib_floor", "label": "Library Section / Floor", "type": "text", "placeholder": "e.g. Reference Section, 2nd Floor"},
+        {"key": "book_info", "label": "Book Title / Accession Number (if applicable)", "type": "text", "placeholder": "e.g. Introduction to Algorithms (CLRS)"},
+        {"key": "lib_issue", "label": "Library Grievance Type", "type": "select", "options": ["Book copy unavailable / out of stock", "Fine / return discrepancy", "Reading hall noise / lack of silence", "AC / lighting / plug point issue in study hall", "Digital library portal access error"]},
+        {"key": "lib_staff_contacted", "label": "Reported to Librarian on duty?", "type": "select", "options": ["No", "Yes"]},
+        {"key": "lib_suggestion", "label": "Additional Recommendation", "type": "text", "placeholder": "e.g. Procure additional copies / enforce quiet hours"},
+    ],
+    "Transport": [
+        {"key": "bus_route", "label": "Bus Route Number or Shuttle Route", "type": "text", "placeholder": "e.g. Route 24 (Tambaram to Campus)"},
+        {"key": "travel_direction", "label": "Direction of Travel", "type": "select", "options": ["Morning commute to campus", "Evening commute from campus", "Campus internal shuttle"]},
+        {"key": "transport_issue", "label": "Specific Transport Issue", "type": "select", "options": ["Bus delayed / arrived late", "Severe overcrowding / no seats", "Skipped designated bus stop", "Driver rash driving / speed", "AC / mechanical failure"]},
+        {"key": "vehicle_number", "label": "Bus Registration / Fleet Number (if known)", "type": "text", "placeholder": "e.g. TN-09-AB-1234 or Fleet #12"},
+        {"key": "incident_date", "label": "Date of Occurrence", "type": "text", "placeholder": "e.g. Today morning 8:15 AM"},
+    ],
+    "Admin & Accounts": [
+        {"key": "office_visited", "label": "Administrative Office Concerned", "type": "select", "options": ["Student Accounts / Fee Section", "Academic Admissions Cell", "Exam Controller / Result Section", "Scholarship & Aid Desk", "Registrar / General Office"]},
+        {"key": "service_requested", "label": "Service or Document Requested", "type": "text", "placeholder": "e.g. Fee receipt, Bonafide certificate, Transcript, ID replacement"},
+        {"key": "reference_no", "label": "Token / Application / Reference Number", "type": "text", "placeholder": "e.g. APP-2026-98124"},
+        {"key": "days_delayed", "label": "Days Elapsed Since Submission", "type": "select", "options": ["Within standard SLA (1-2 days)", "Delayed (3-7 days)", "Severely delayed (> 1 week)"]},
+        {"key": "admin_blocker", "label": "Response / Blocker Encountered", "type": "text", "placeholder": "e.g. Counter was closed / portal payment failed"},
+    ],
+}
+
+
+def get_aspect_followup_questions(aspect: str) -> list[dict[str, Any]]:
+    """Retrieve 5 structured follow-up questions tailored to the confirmed aspect."""
+    cleaned = _ASPECT_LOOKUP.get(str(aspect).strip().lower(), "Infrastructure")
+    return ASPECT_FOLLOWUP_QUESTIONS.get(cleaned, ASPECT_FOLLOWUP_QUESTIONS["Infrastructure"])
 
 
 class FeedbackAnalysis(BaseModel):
@@ -62,9 +178,20 @@ class FeedbackAnalysis(BaseModel):
         ...,
         description="Overall sentiment expressed in the student feedback.",
     )
-    aspect: Literal["Academics", "Hostel", "Food", "Infrastructure", "Admin"] = Field(
+    aspect: Literal[
+        "Food",
+        "Hostel",
+        "Academics",
+        "Faculty",
+        "Infrastructure",
+        "Electrical & Plumbing",
+        "Internet & IT",
+        "Library",
+        "Transport",
+        "Admin & Accounts",
+    ] = Field(
         ...,
-        description="Primary campus aspect addressed by the feedback.",
+        description="Primary campus aspect addressed by the feedback from the 10 predefined categories.",
     )
     urgency: Literal["Low", "Medium", "High"] = Field(
         ...,
@@ -205,7 +332,8 @@ def analyze_feedback_multimode(
     if clean_mode == "jev":
         from src.jev_engine import analyze_feedback_jev
         return analyze_feedback_jev(feedback_text, **kwargs)
-    result = analyze_feedback(feedback_text, **kwargs)
+    llm_kwargs = {k: v for k, v in kwargs.items() if k not in ("api_key", "endpoint")}
+    result = analyze_feedback(feedback_text, **llm_kwargs)
     if isinstance(result, dict) and "error" not in result:
         result["engine"] = "llm"
     return result

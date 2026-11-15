@@ -104,25 +104,30 @@ def test_streamlit_app_empty_submission_shows_warning():
 
 
 def test_streamlit_app_student_submission_and_dashboard_render(monkeypatch):
-    monkeypatch.setattr(
-        "src.llm_engine.analyze_feedback",
-        lambda text: {
-            "sentiment": "Positive",
-            "aspect": "Academics",
-            "urgency": "Low",
-            "theme": "Praise clear lectures",
-        },
-    )
+    mock_res = {
+        "sentiment": "Positive",
+        "aspect": "Academics",
+        "urgency": "Low",
+        "theme": "Praise clear lectures",
+    }
+    monkeypatch.setattr("app.analyze_feedback", lambda text, **kw: mock_res)
+    monkeypatch.setattr("app.analyze_feedback_multimode", lambda text, **kw: mock_res)
+    monkeypatch.setattr("src.llm_engine.analyze_feedback", lambda text, **kw: mock_res)
+    monkeypatch.setattr("src.llm_engine.analyze_feedback_multimode", lambda text, **kw: mock_res)
+    monkeypatch.setattr("app.get_embedding", lambda text: [1.0, 0.0, 0.0])
     monkeypatch.setattr("src.embedding_engine.get_embedding", lambda text: [1.0, 0.0, 0.0])
 
     at = AppTest.from_file(APP_PATH, default_timeout=30).run()
     at.text_area(key="student_feedback_input").input(
         "பேராசிரியர்கள் பாடங்களை மிகவும் தெளிவாக கற்பிக்கிறார்கள்."
     )
+    # Step 1: Analyze query and generate clarification form
     at.button(key="submit_feedback_btn").click().run()
-
     assert not at.exception
-    assert any("submitted successfully" in s.value for s in at.success)
+    # Step 2: Confirm aspect and submit final ticket
+    at.button(key="submit_final_ticket_btn").click().run()
+    assert not at.exception
+    assert any("registered successfully" in s.value or "submitted successfully" in s.value for s in at.success)
     assert any("ta" in s.value for s in at.success)
 
     # Re-render to verify Admin Dashboard picks up stored SQLite row
@@ -133,7 +138,11 @@ def test_streamlit_app_student_submission_and_dashboard_render(monkeypatch):
 
 
 def test_streamlit_app_handles_llm_error_gracefully(monkeypatch):
-    monkeypatch.setattr("src.llm_engine.analyze_feedback", lambda text: {"error": "Ollama server offline"})
+    err_res = {"error": "Ollama server offline"}
+    monkeypatch.setattr("app.analyze_feedback", lambda text, **kw: err_res)
+    monkeypatch.setattr("app.analyze_feedback_multimode", lambda text, **kw: err_res)
+    monkeypatch.setattr("src.llm_engine.analyze_feedback", lambda text, **kw: err_res)
+    monkeypatch.setattr("src.llm_engine.analyze_feedback_multimode", lambda text, **kw: err_res)
 
     at = AppTest.from_file(APP_PATH, default_timeout=30).run()
     at.text_area(key="student_feedback_input").input("Hostel water supply issue.")
@@ -151,6 +160,7 @@ def test_streamlit_app_semantic_search_and_evaluation(monkeypatch):
         {"sentiment": "Negative", "aspect": "Hostel", "urgency": "High", "theme": "Fix Wi-Fi"},
         [1.0, 0.0, 0.0],
     )
+    monkeypatch.setattr("app.get_embedding", lambda text: [0.99, 0.01, 0.0])
     monkeypatch.setattr("src.embedding_engine.get_embedding", lambda text: [0.99, 0.01, 0.0])
     monkeypatch.setattr(
         "src.evaluation.evaluate_csv",
@@ -216,16 +226,16 @@ def test_process_feedback_submission_jev_mode(monkeypatch):
 
 
 def test_streamlit_app_dual_mode_buttons_and_jev_submit(monkeypatch):
-    monkeypatch.setattr(
-        "src.jev_engine.analyze_feedback_jev",
-        lambda text, **kwargs: {
-            "sentiment": "Negative",
-            "aspect": "Food",
-            "urgency": "High",
-            "theme": "Improve mess food quality",
-            "engine": "jev",
-        },
-    )
+    mock_jev = lambda text, **kwargs: {
+        "sentiment": "Negative",
+        "aspect": "Food",
+        "urgency": "High",
+        "theme": "Improve mess food quality",
+        "engine": "jev",
+    }
+    monkeypatch.setattr("app.analyze_feedback_jev", mock_jev)
+    monkeypatch.setattr("src.jev_engine.analyze_feedback_jev", mock_jev)
+    monkeypatch.setattr("app.get_embedding", lambda text: [0.2] * 384)
     monkeypatch.setattr("src.embedding_engine.get_embedding", lambda text: [0.2] * 384)
 
     at = AppTest.from_file(APP_PATH, default_timeout=30).run()

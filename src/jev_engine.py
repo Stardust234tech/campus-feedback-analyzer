@@ -22,6 +22,19 @@ DEFAULT_JEV_MODEL = "jev-1.13-free"
 
 _SENTIMENT_LOOKUP = {value.lower(): value for value in SENTIMENTS}
 _ASPECT_LOOKUP = {value.lower(): value for value in ASPECTS}
+_ASPECT_LOOKUP.update({
+    "admin": "Admin & Accounts",
+    "accounts": "Admin & Accounts",
+    "finance": "Admin & Accounts",
+    "electrical": "Electrical & Plumbing",
+    "plumbing": "Electrical & Plumbing",
+    "wifi": "Internet & IT",
+    "internet": "Internet & IT",
+    "it": "Internet & IT",
+    "bus": "Transport",
+    "prof": "Faculty",
+    "professor": "Faculty",
+})
 _URGENCY_LOOKUP = {value.lower(): value for value in URGENCY_LEVELS}
 
 JEV_QUESTIONS = {
@@ -40,13 +53,18 @@ JEV_QUESTIONS = {
     },
     "aspect": {
         "type": "choice",
-        "instructions": "Classify the primary campus aspect addressed by this feedback.",
+        "instructions": "Classify the primary campus aspect addressed by this feedback into one of the 10 predefined aspects.",
         "criteria": {
-            "Academics": "Courses, professors, exams, grading, teaching quality, syllabus, labs",
-            "Hostel": "Hostel room stay, dorms, residential blocks, hostel warden (only when explicitly about hostel living)",
-            "Food": "Mess, canteen, cafeteria, food quality, hygiene, meals, dining",
-            "Infrastructure": "Classrooms, tables, chairs, desks, benches, furniture, equipment, campus Wi-Fi, library, buildings, roads, transport (e.g. table odanjuduchu, broken furniture, fan kharab)",
-            "Admin": "Office staff, fees, admissions, certificates, administration, scheduling",
+            "Food": "Mess food, canteen, cafeteria, meal quality, hygiene, dining, breakfast, lunch, dinner",
+            "Hostel": "Hostel room living, dorm stay, roommate issues, night curfew, dorm rules, warden",
+            "Academics": "Courses, syllabus coverage, timetable clash, exams, grading, attendance tracking",
+            "Faculty": "Professors, teaching quality, teacher attitude, rude behavior, lecture clarity, doubts",
+            "Infrastructure": "Classroom buildings, furniture, tables, chairs, desks, benches, civil structures, campus roads",
+            "Electrical & Plumbing": "Lights, ceiling fans, AC, power outages, water supply, washrooms, flush, taps, geysers",
+            "Internet & IT": "Campus/Hostel Wi-Fi, LAN connectivity, college ERP/LMS portal, lab computer network",
+            "Library": "Library books, study hall silence, book availability, digital library portal",
+            "Transport": "College buses, shuttles, bus delays, overcrowding, campus parking",
+            "Admin & Accounts": "Fees, tuition receipts, scholarships, ID cards, certificates, administrative offices",
         },
     },
     "urgency": {
@@ -63,7 +81,7 @@ JEV_QUESTIONS = {
 
 def generate_jev_theme(aspect: str, sentiment: str, raw_text: str) -> str:
     """Generate a concise 3-5 word actionable English summary from Jev choices."""
-    aspect_clean = aspect if aspect in ASPECTS else "Campus"
+    aspect_clean = _ASPECT_LOOKUP.get(str(aspect).strip().lower(), aspect if aspect in ASPECTS else "Infrastructure")
     sent_clean = sentiment if sentiment in SENTIMENTS else "Neutral"
 
     lower_raw = raw_text.lower()
@@ -71,14 +89,18 @@ def generate_jev_theme(aspect: str, sentiment: str, raw_text: str) -> str:
         return "Repair broken campus furniture"
     if "wifi" in lower_raw or "wi-fi" in lower_raw or "internet" in lower_raw:
         return "Restore Wi-Fi connectivity"
-    if "water" in lower_raw or "thanni" in lower_raw or "paani" in lower_raw or "pani" in lower_raw:
-        return "Restore clean water supply"
+    if "flush" in lower_raw or "tap" in lower_raw or "water" in lower_raw or "thanni" in lower_raw or "paani" in lower_raw or "pani" in lower_raw:
+        return "Restore plumbing & water supply"
     if "food" in lower_raw or "sapadu" in lower_raw or "khana" in lower_raw or "mess" in lower_raw:
         return "Improve mess food quality"
     if "light" in lower_raw or "fan" in lower_raw or "electricity" in lower_raw or "bijli" in lower_raw:
         return "Repair electrical facilities"
-    if "prof" in lower_raw or "teach" in lower_raw or "class" in lower_raw:
-        return "Appreciate teaching methods" if sent_clean == "Positive" else "Address academic concerns"
+    if "prof" in lower_raw or "teach" in lower_raw or "faculty" in lower_raw:
+        return "Appreciate teaching methods" if sent_clean == "Positive" else "Address faculty grievance"
+    if "bus" in lower_raw or "transport" in lower_raw:
+        return "Improve campus transport service"
+    if "fee" in lower_raw or "receipt" in lower_raw:
+        return "Resolve fee & account issues"
 
     if sent_clean == "Positive":
         return f"Maintain high quality {aspect_clean.lower()}"

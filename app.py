@@ -9,6 +9,7 @@ Goal:
 from __future__ import annotations
 
 from contextlib import closing
+import json
 import os
 import re
 from typing import Any
@@ -48,6 +49,7 @@ from src.llm_engine import (
     URGENCY_LEVELS,
     analyze_feedback,
     analyze_feedback_multimode,
+    get_aspect_followup_questions,
 )
 
 DetectorFactory.seed = 0
@@ -185,6 +187,11 @@ def detect_language(text: str) -> str:
 def process_feedback_submission(
     feedback_text: str,
     *,
+    name: str = "",
+    roll_number: str = "",
+    department: str = "",
+    confirmed_aspect: str | None = None,
+    details: dict[str, Any] | None = None,
     mode: str = "llm",
     api_key: str | None = None,
     endpoint: str | None = None,
@@ -192,6 +199,7 @@ def process_feedback_submission(
     """Run pipeline for a single student feedback submission.
 
     Supports both 'llm' (local Ollama) and 'jev' (OpenCode Zen System One) modes.
+    Enriches embeddings with verified aspect and questionnaire details.
 
     Returns:
         (row_id, detected_language, ai_results)
@@ -217,8 +225,27 @@ def process_feedback_submission(
         prefix = "JEV analysis" if chosen_mode == "jev" else "Local LLM analysis"
         raise ValueError(f"{prefix} failed: {ai_results['error']}")
 
-    vector = get_embedding(cleaned)
-    row_id = store_feedback(cleaned, language, ai_results, vector, engine=chosen_mode)
+    if confirmed_aspect and str(confirmed_aspect).strip():
+        ai_results["aspect"] = confirmed_aspect.strip()
+
+    # Build an enriched text embedding that includes the confirmed aspect and details
+    details_blob = ""
+    if isinstance(details, dict) and details:
+        details_blob = " ".join(f"{k}: {v}" for k, v in details.items() if v)
+    combined_embed_text = f"{cleaned} | {ai_results.get('aspect', '')} | {details_blob}".strip()
+
+    vector = get_embedding(combined_embed_text)
+    row_id = store_feedback(
+        cleaned,
+        language,
+        ai_results,
+        vector,
+        name=name,
+        roll_number=roll_number,
+        department=department,
+        details=details,
+        engine=chosen_mode,
+    )
     return row_id, language, ai_results
 
 
@@ -305,13 +332,14 @@ def _render_sidebar() -> None:
 
 
 def _render_student_tab() -> None:
-    """Render the Student Feedback Submission workflow supporting both LLM and JEV modes."""
+    """Render Student Ticket Intake form with 200-word limit and 5-6 question clarification workflow."""
     current_mode = st.session_state.get("analysis_mode", "llm")
 
-    st.subheader("Submit Campus Feedback")
+    st.subheader("🎓 Student Portal: Raise a Campus Ticket")
     st.write(
-        "Share campus feedback in English, Hindi, Tamil, Hinglish, or Tanglish. "
-        "Activate your preferred analysis engine below."
+        "Enter your student details and describe your issue (up to 200 words). "
+        "Our AI assistant will analyze the complaint and formulate 5 to 6 clarifying questions "
+        "to ensure 100% accurate classification and fast resolution."
     )
 
     mode_col1, mode_col2, mode_status = st.columns([1, 1, 2])
@@ -331,81 +359,225 @@ def _render_student_tab() -> None:
         else:
             st.success("🤖 **LLM Mode Active** (Local Ollama CPU)")
 
+    # Step 1: Student Information
+    st.markdown("#### 1️⃣ Student Details")
+    s_col1, s_col2, s_col3 = st.columns(3)
+    with s_col1:
+        student_name = st.text_input("Full Name*", key="student_name_input", placeholder="e.g. Rahul Sharma")
+    with s_col2:
+        student_roll = st.text_input("Roll / Registration Number*", key="student_roll_input", placeholder="e.g. RA2411003010123")
+    with s_col3:
+        student_dept = st.selectbox(
+            "Department*",
+            options=[
+                "Computer Science & Engineering (CSE)",
+                "Electronics & Communication (ECE)",
+                "Electrical & Electronics (EEE)",
+                "Mechanical Engineering",
+                "Civil Engineering",
+                "Information Technology (IT)",
+                "Biotechnology",
+                "Management & Business (MBA/BBA)",
+                "Science & Humanities",
+                "Other Department",
+            ],
+            key="student_dept_input",
+        )
+
+    # Step 2: Problem Query (Max 200 words)
+    st.markdown("#### 2️⃣ Complaint / Grievance Description")
     user_text = st.text_area(
-        "Write your feedback in English, Hindi, Tamil, Hinglish, or Tanglish:",
-        height=140,
-        placeholder="e.g., sapadu nalla ille / khana acha nhi hain / The hostel Wi-Fi is down.",
+        "Describe your query / issue in English, Hindi, Tamil, Hinglish, or Tanglish (Max 200 words)*:",
+        height=130,
+        placeholder="e.g., table odanjuduchu in room 402 / khana acha nhi hain / faculty is rude during doubt clearing...",
         key="student_feedback_input",
     )
 
-    col_btn1, col_btn2 = st.columns(2)
+    words = user_text.strip().split() if user_text and user_text.strip() else []
+    word_count = len(words)
+    exceeds_limit = word_count > 200
+    if exceeds_limit:
+        st.error(f"⚠️ Query exceeds the 200-word limit ({word_count} / 200 words). Please shorten your description to proceed.")
+    else:
+        st.caption(f"📝 Word count: **{word_count}** / 200 words")
+
+    col_btn1, col_btn2 = st.columns([1, 1])
     with col_btn1:
-        submit_llm = st.button(
-            "🤖 Submit (LLM Mode)",
-            key="submit_llm_btn",
+        analyze_clicked = st.button(
+            "🔍 Step 1: Analyze Query & Generate Questions",
+            key="submit_feedback_btn",
+            type="primary",
             use_container_width=True,
-            type="primary" if current_mode == "llm" else "secondary",
+            disabled=exceeds_limit,
         )
     with col_btn2:
-        submit_jev = st.button(
-            "⚡ Submit (JEV Mode)",
-            key="submit_jev_btn",
-            use_container_width=True,
-            type="primary" if current_mode == "jev" else "secondary",
-        )
+        if st.button("🔄 Reset / Clear Form", key="reset_form_btn", use_container_width=True):
+            st.session_state.pop("ticket_draft", None)
+            st.session_state.pop("ticket_submitted", None)
+            st.rerun()
 
-    submit_default = st.button("Submit", key="submit_feedback_btn")
+    col_q1, col_q2 = st.columns(2)
+    with col_q1:
+        submit_llm = st.button("🤖 Quick Submit (LLM)", key="submit_llm_btn", use_container_width=True)
+    with col_q2:
+        submit_jev = st.button("⚡ Quick Submit (JEV)", key="submit_jev_btn", use_container_width=True)
 
-    target_mode: str | None = None
+    quick_mode: str | None = None
     if submit_llm:
-        target_mode = "llm"
+        quick_mode = "llm"
     elif submit_jev:
-        target_mode = "jev"
-    elif submit_default:
-        target_mode = current_mode
+        quick_mode = "jev"
 
-    if target_mode:
+    if quick_mode:
         if not user_text or not user_text.strip():
             st.warning("Please enter some feedback text before submitting.")
             return
-
-        spinner_text = (
-            "Analyzing with JEV System One..."
-            if target_mode == "jev"
-            else "Analyzing securely on local CPU..."
-        )
-        with st.spinner(spinner_text):
+        res_name = student_name.strip() if student_name and student_name.strip() else "Student"
+        res_roll = student_roll.strip() if student_roll and student_roll.strip() else "N/A"
+        with st.spinner("Submitting ticket directly..."):
             try:
                 api_key = st.session_state.get("jev_api_key") or os.getenv("JEV_API_KEY") or os.getenv("OPENCODE_API_KEY")
                 endpoint = st.session_state.get("jev_endpoint") or os.getenv("JEV_ENDPOINT") or DEFAULT_OPENCODE_ENDPOINT
                 row_id, lang, ai_results = process_feedback_submission(
-                    user_text,
-                    mode=target_mode,
+                    user_text.strip(),
+                    name=res_name,
+                    roll_number=res_roll,
+                    department=student_dept,
+                    mode=quick_mode,
                     api_key=api_key,
                     endpoint=endpoint,
                 )
+                engine_label = "⚡ JEV Mode" if quick_mode == "jev" else "🤖 LLM Mode"
+                st.success(f"Feedback #{row_id} submitted successfully via **{engine_label}**! (Detected language: `{lang}`)")
+                c1, c2, c3, c4 = st.columns(4)
+                c1.metric("Sentiment", ai_results.get("sentiment", "N/A"))
+                c2.metric("Aspect", ai_results.get("aspect", "N/A"))
+                c3.metric("Urgency", ai_results.get("urgency", "N/A"))
+                c4.metric("Engine", engine_label)
+                st.info(f"**Actionable Theme:** {ai_results.get('theme', '')}")
+                return
             except Exception as exc:
-                if target_mode == "jev":
-                    st.error(
-                        f"{exc}\n\nPlease check your JEV / OpenCode API key and endpoint in the sidebar."
-                    )
-                else:
-                    st.error(
-                        f"{exc}\n\nIf Ollama is not running, start it locally with "
-                        "`ollama serve` and ensure `qwen2.5:1.5b` is available."
-                    )
+                st.error(f"Submission failed: {exc}")
                 return
 
-        engine_label = "⚡ JEV Mode" if target_mode == "jev" else "🤖 LLM Mode"
-        st.success(f"Feedback #{row_id} submitted successfully via **{engine_label}**! (Detected language: `{lang}`)")
-        col1, col2, col3, col4 = st.columns(4)
-        col1.metric("Sentiment", ai_results.get("sentiment", "N/A"))
-        col2.metric("Aspect", ai_results.get("aspect", "N/A"))
-        col3.metric("Urgency", ai_results.get("urgency", "N/A"))
-        col4.metric("Engine", engine_label)
-        st.info(f"**Actionable Theme:** {ai_results.get('theme', '')}")
-        with st.expander("Raw Extracted JSON"):
-            st.json(ai_results)
+    if analyze_clicked:
+        if not user_text.strip():
+            st.warning("Please enter some feedback text before submitting.")
+            return
+
+        res_name = student_name.strip() if student_name and student_name.strip() else "Student"
+        res_roll = student_roll.strip() if student_roll and student_roll.strip() else "N/A"
+
+        with st.spinner("Analyzing query and preparing contextual questions..."):
+            try:
+                api_key = st.session_state.get("jev_api_key") or os.getenv("JEV_API_KEY") or os.getenv("OPENCODE_API_KEY")
+                endpoint = st.session_state.get("jev_endpoint") or os.getenv("JEV_ENDPOINT") or DEFAULT_OPENCODE_ENDPOINT
+                ai_results = analyze_feedback_multimode(
+                    user_text.strip(),
+                    mode=current_mode,
+                    api_key=api_key,
+                    endpoint=endpoint,
+                )
+                if "error" in ai_results:
+                    st.error(f"Analysis failed: {ai_results['error']}")
+                    return
+
+                st.session_state["ticket_draft"] = {
+                    "name": res_name,
+                    "roll_number": res_roll,
+                    "department": student_dept,
+                    "raw_text": user_text.strip(),
+                    "analysis": ai_results,
+                    "predicted_aspect": ai_results.get("aspect", "Infrastructure"),
+                    "mode": current_mode,
+                }
+                st.session_state.pop("ticket_submitted", None)
+                st.rerun()
+            except Exception as exc:
+                st.error(f"Analysis error: {exc}")
+                return
+
+    # Step 3: Interactive Clarification Questions Form
+    draft = st.session_state.get("ticket_draft")
+    if draft:
+        st.divider()
+        st.markdown("### 📋 Step 2: Confirm Aspect & Answer Follow-up Questions")
+        pred_aspect = draft["predicted_aspect"]
+        st.info(
+            f"🤖 **Initial AI Prediction**: Aspect = **`{pred_aspect}`** | "
+            f"Sentiment = **`{draft['analysis'].get('sentiment')}`** | "
+            f"Urgency = **`{draft['analysis'].get('urgency')}`**"
+        )
+
+        with st.container():
+            aspect_idx = ASPECTS.index(pred_aspect) if pred_aspect in ASPECTS else 0
+            confirmed_aspect = st.selectbox(
+                "1. Confirm Complaint Aspect (AI Predicted — edit dropdown if incorrect)*",
+                options=ASPECTS,
+                index=aspect_idx,
+                key="confirmed_aspect_selectbox",
+                help="Crucial question: establishing the exact aspect ensures 100% accurate search and department routing.",
+            )
+
+            followup_questions = get_aspect_followup_questions(confirmed_aspect)
+            st.markdown(f"**Specific details for `{confirmed_aspect}`:**")
+
+            answers: dict[str, Any] = {}
+            for q in followup_questions:
+                q_key = f"form_q_{confirmed_aspect}_{q['key']}"
+                if q["type"] == "select":
+                    val = st.selectbox(f"{q['label']}*", options=q["options"], key=q_key)
+                else:
+                    val = st.text_input(f"{q['label']}*", placeholder=q.get("placeholder", ""), key=q_key)
+                answers[q["label"]] = val
+
+            submit_final = st.button("🚀 Submit Final Ticket", key="submit_final_ticket_btn", type="primary", use_container_width=True)
+
+        if submit_final:
+            with st.spinner("Submitting ticket and indexing for administrative search..."):
+                try:
+                    api_key = st.session_state.get("jev_api_key") or os.getenv("JEV_API_KEY") or os.getenv("OPENCODE_API_KEY")
+                    endpoint = st.session_state.get("jev_endpoint") or os.getenv("JEV_ENDPOINT") or DEFAULT_OPENCODE_ENDPOINT
+                    row_id, lang, final_results = process_feedback_submission(
+                        draft["raw_text"],
+                        name=draft["name"],
+                        roll_number=draft["roll_number"],
+                        department=draft["department"],
+                        confirmed_aspect=confirmed_aspect,
+                        details=answers,
+                        mode=draft["mode"],
+                        api_key=api_key,
+                        endpoint=endpoint,
+                    )
+                    st.session_state["ticket_submitted"] = {
+                        "ticket_id": row_id,
+                        "name": draft["name"],
+                        "roll_number": draft["roll_number"],
+                        "department": draft["department"],
+                        "aspect": confirmed_aspect,
+                        "urgency": final_results.get("urgency"),
+                        "theme": final_results.get("theme"),
+                        "engine": draft["mode"].upper(),
+                        "details": answers,
+                        "language": lang,
+                    }
+                    st.session_state.pop("ticket_draft", None)
+                    st.rerun()
+                except Exception as exc:
+                    st.error(f"Submission failed: {exc}")
+
+    # Success Receipt Display
+    receipt = st.session_state.get("ticket_submitted")
+    if receipt:
+        st.success(f"🎉 **Ticket #{receipt['ticket_id']} registered successfully!** (Language: `{receipt.get('language')}`)")
+        r1, r2, r3, r4 = st.columns(4)
+        r1.metric("Student", receipt["name"])
+        r2.metric("Confirmed Aspect", receipt["aspect"])
+        r3.metric("Urgency", receipt["urgency"])
+        r4.metric("Engine", receipt["engine"])
+        st.info(f"**Actionable Theme:** {receipt.get('theme', '')}")
+        with st.expander("📋 View Submitted Questionnaire Details", expanded=True):
+            st.json(receipt["details"])
 
 
 def _render_single_eval_report(report: dict[str, Any]) -> None:
@@ -482,14 +654,36 @@ def _render_admin_tab() -> None:
 
         st.markdown("**Recent Feedback Records**")
         table_cols = ["id", "timestamp"]
-        if "engine" in df.columns:
-            table_cols.append("engine")
-        table_cols.extend(["language", "sentiment", "aspect", "urgency", "theme", "human_verified", "raw_text"])
+        for col_name in ["name", "roll_number", "department", "engine"]:
+            if col_name in df.columns:
+                table_cols.append(col_name)
+        table_cols.extend(["aspect", "urgency", "sentiment", "theme", "human_verified", "raw_text"])
         st.dataframe(
             df[table_cols],
             use_container_width=True,
             hide_index=True,
         )
+
+        with st.expander("🔍 View Ticket Questionnaire Details"):
+            ticket_sel = st.selectbox(
+                "Select Ticket ID to view full student responses:",
+                options=df["id"].tolist(),
+                key="view_ticket_detail_id",
+            )
+            t_row = df[df["id"] == ticket_sel].iloc[0]
+            st.markdown(
+                f"**Ticket #{ticket_sel}** — "
+                f"**{t_row.get('name', 'Anonymous')}** (`{t_row.get('roll_number', 'N/A')}`) | "
+                f"Dept: `{t_row.get('department', 'N/A')}` | "
+                f"Aspect: `{t_row.get('aspect', 'N/A')}`"
+            )
+            st.write(f"**Initial Query:** {t_row.get('raw_text', '')}")
+            d_dict = t_row.get("details_dict", {})
+            if d_dict:
+                st.markdown("**Clarification Answers:**")
+                st.json(d_dict)
+            else:
+                st.caption("No additional questionnaire details recorded.")
 
         # Human-in-the-loop verification
         with st.expander("Verify or Correct Labels (Human-in-the-Loop)"):
@@ -580,16 +774,26 @@ def _render_admin_tab() -> None:
                     verified_badge = "✅ Verified" if meta.get("human_verified") else "🤖 AI Predicted"
                     engine_badge = "⚡ JEV" if meta.get("engine") == "jev" else "🤖 LLM"
                     theme_str = f" | Theme: *{meta.get('theme')}*" if meta.get("theme") else ""
+                    name_info = f" | Student: **{meta.get('name')}** ({meta.get('roll_number')})" if meta.get("name") else ""
+                    dept_info = f" | Dept: `{meta.get('department')}`" if meta.get("department") else ""
                     st.markdown(
-                        f"**#{match['id']}** (Match: `{sim_pct}` | "
-                        f"Engine: `{engine_badge}` | "
-                        f"Lang: `{meta.get('language', 'unknown')}` | "
+                        f"**Ticket #{match['id']}** (Match: `{sim_pct}` | "
+                        f"Engine: `{engine_badge}`{name_info}{dept_info} | "
                         f"Aspect: `{meta.get('aspect', 'N/A')}` | "
                         f"Sentiment: `{meta.get('sentiment', 'N/A')}` | "
                         f"Urgency: `{meta.get('urgency', 'N/A')}` | "
                         f"`{verified_badge}`{theme_str})\n\n"
-                        f"> {match['text']}"
+                        f"> **Query:** {match['text']}"
                     )
+                    details_raw = meta.get("details", "{}")
+                    if details_raw and details_raw != "{}":
+                        try:
+                            d_parsed = json.loads(details_raw) if isinstance(details_raw, str) else details_raw
+                            if d_parsed:
+                                with st.expander(f"View Questionnaire Answers for Ticket #{match['id']}"):
+                                    st.json(d_parsed)
+                        except Exception:
+                            pass
 
     st.divider()
 

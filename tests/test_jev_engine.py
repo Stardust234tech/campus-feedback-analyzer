@@ -17,14 +17,14 @@ from src.llm_engine import analyze_feedback_multimode
 
 def test_generate_jev_theme_keywords():
     assert generate_jev_theme("Hostel", "Negative", "hostel wifi is completely down") == "Restore Wi-Fi connectivity"
-    assert generate_jev_theme("Hostel", "Negative", "thanni illai paani nahi aa raha") == "Restore clean water supply"
+    assert generate_jev_theme("Hostel", "Negative", "thanni illai paani nahi aa raha") == "Restore plumbing & water supply"
     assert generate_jev_theme("Food", "Negative", "sapadu nalla ille khana kharab") == "Improve mess food quality"
     assert generate_jev_theme("Infrastructure", "Negative", "fan light not working in room") == "Repair electrical facilities"
     assert generate_jev_theme("Infrastructure", "Negative", "table odanjuduchu") == "Repair broken campus furniture"
-    assert generate_jev_theme("Academics", "Positive", "professors teach very well") == "Appreciate teaching methods"
-    assert generate_jev_theme("Academics", "Negative", "professors rush through syllabus") == "Address academic concerns"
-    assert generate_jev_theme("Admin", "Positive", "Friendly campus office") == "Maintain high quality admin"
-    assert generate_jev_theme("Admin", "Negative", "Delay in hall ticket") == "Address admin complaints"
+    assert generate_jev_theme("Faculty", "Positive", "professors teach very well") == "Appreciate teaching methods"
+    assert generate_jev_theme("Faculty", "Negative", "professors rush through syllabus") == "Address faculty grievance"
+    assert generate_jev_theme("Admin & Accounts", "Positive", "Friendly campus office") == "Maintain high quality admin & accounts"
+    assert generate_jev_theme("Admin & Accounts", "Negative", "Delay in hall ticket") == "Address admin & accounts complaints"
 
 
 def test_analyze_feedback_jev_validates_input():
