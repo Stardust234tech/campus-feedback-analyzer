@@ -46,6 +46,7 @@ from src.llm_engine import (
     ASPECTS,
     CAMPUS_HOSTELS,
     DEFAULT_OLLAMA_MODEL,
+    OCCURRENCE_TIMEFRAME_OPTIONS,
     SENTIMENTS,
     URGENCY_LEVELS,
     analyze_feedback,

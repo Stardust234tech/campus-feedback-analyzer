@@ -13,6 +13,7 @@ from src.llm_engine import (
     ASPECTS,
     CAMPUS_HOSTELS,
     FeedbackAnalysis,
+    OCCURRENCE_TIMEFRAME_OPTIONS,
     SENTIMENTS,
     URGENCY_LEVELS,
     analyze_feedback,
@@ -273,4 +274,29 @@ def test_campus_hostels_dropdown_in_followup_questions():
     ep_qs = get_aspect_followup_questions("Electrical & Plumbing")
     ep_select = [q for q in ep_qs if q.get("type") == "select" and "options" in q]
     assert any(set(CAMPUS_HOSTELS).issubset(set(q["options"])) for q in ep_select)
+
+
+def test_occurrence_timeframe_options_in_all_aspects():
+    expected_options = [
+        "Today / Just started",
+        "From the past 2 days",
+        "From the past 5 days",
+        "1 week",
+        "2 weeks",
+        "3 weeks",
+        "A month",
+        "More than a month",
+        "Everyday / Daily recurring",
+        "From when semester began",
+    ]
+    assert OCCURRENCE_TIMEFRAME_OPTIONS == expected_options
+
+    # Verify every one of the 10 aspects contains the timeframe dropdown
+    for aspect in ASPECTS:
+        qs = get_aspect_followup_questions(aspect)
+        assert len(qs) == 5, f"Aspect {aspect} should have exactly 5 follow-up questions"
+        timeframe_q = [q for q in qs if q.get("options") == OCCURRENCE_TIMEFRAME_OPTIONS]
+        assert len(timeframe_q) >= 1, f"Aspect {aspect} is missing the timeframe dropdown"
+        assert timeframe_q[0]["type"] == "select"
+
 
