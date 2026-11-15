@@ -44,6 +44,7 @@ from src.jev_engine import (
 )
 from src.llm_engine import (
     ASPECTS,
+    CAMPUS_HOSTELS,
     DEFAULT_OLLAMA_MODEL,
     SENTIMENTS,
     URGENCY_LEVELS,

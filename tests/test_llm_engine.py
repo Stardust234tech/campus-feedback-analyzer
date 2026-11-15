@@ -11,10 +11,12 @@ import pytest
 
 from src.llm_engine import (
     ASPECTS,
+    CAMPUS_HOSTELS,
     FeedbackAnalysis,
     SENTIMENTS,
     URGENCY_LEVELS,
     analyze_feedback,
+    get_aspect_followup_questions,
 )
 
 
@@ -225,3 +227,50 @@ def test_analyze_feedback_live_multilingual(feedback_text, expected_sentiment, a
         assert result["sentiment"] == expected_sentiment
     assert result["aspect"] in allowed_aspects
     assert isinstance(result["theme"], str) and len(result["theme"].split()) >= 2
+
+
+def test_campus_hostels_dropdown_in_followup_questions():
+    expected_hostels = {
+        "Paari",
+        "Kaari",
+        "Oori",
+        "Adhiyaman",
+        "Agasthiyar",
+        "Sannasi A",
+        "Began",
+        "N Block",
+        "Nelson Mandela",
+        "Pierre Fauchard",
+        "Manoranjitham",
+        "Green Pearl",
+        "JA Block 2",
+        "Kalpana Chawla",
+        "Kopperundevi (M Block)",
+        "Meenakshi",
+        "Sannasi C",
+        "Malligai",
+        "Thamarai",
+        "Mullai",
+        "Senbagam",
+        "Engineering Staff Quarters (ESQ – A & B)",
+        "Dr. B.C. Roy Hostel",
+        "Nightingale Hostel",
+    }
+    assert len(CAMPUS_HOSTELS) == 24
+    assert set(CAMPUS_HOSTELS) == expected_hostels
+
+    # Check Hostel aspect follow-up questions
+    hostel_qs = get_aspect_followup_questions("Hostel")
+    hostel_select = [q for q in hostel_qs if q.get("type") == "select" and "options" in q]
+    assert any(set(CAMPUS_HOSTELS).issubset(set(q["options"])) for q in hostel_select)
+
+    # Check Food aspect follow-up questions
+    food_qs = get_aspect_followup_questions("Food")
+    food_select = [q for q in food_qs if q.get("type") == "select" and "options" in q]
+    assert any(set(CAMPUS_HOSTELS).issubset(set(q["options"])) for q in food_select)
+
+    # Check Electrical & Plumbing aspect follow-up questions
+    ep_qs = get_aspect_followup_questions("Electrical & Plumbing")
+    ep_select = [q for q in ep_qs if q.get("type") == "select" and "options" in q]
+    assert any(set(CAMPUS_HOSTELS).issubset(set(q["options"])) for q in ep_select)
+

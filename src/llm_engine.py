@@ -91,6 +91,34 @@ Analyze the feedback and classify it strictly into the following JSON fields:
 Output ONLY a valid JSON object matching the required schema."""
 
 
+CAMPUS_HOSTELS: list[str] = [
+    "Paari",
+    "Kaari",
+    "Oori",
+    "Adhiyaman",
+    "Agasthiyar",
+    "Sannasi A",
+    "Began",
+    "N Block",
+    "Nelson Mandela",
+    "Pierre Fauchard",
+    "Manoranjitham",
+    "Green Pearl",
+    "JA Block 2",
+    "Kalpana Chawla",
+    "Kopperundevi (M Block)",
+    "Meenakshi",
+    "Sannasi C",
+    "Malligai",
+    "Thamarai",
+    "Mullai",
+    "Senbagam",
+    "Engineering Staff Quarters (ESQ – A & B)",
+    "Dr. B.C. Roy Hostel",
+    "Nightingale Hostel",
+]
+
+
 ASPECT_FOLLOWUP_QUESTIONS: dict[str, list[dict[str, Any]]] = {
     "Faculty": [
         {"key": "faculty_name", "label": "Faculty Name", "type": "text", "placeholder": "e.g. Dr. Ramesh Kumar"},
@@ -100,32 +128,32 @@ ASPECT_FOLLOWUP_QUESTIONS: dict[str, list[dict[str, Any]]] = {
         {"key": "grievance_nature", "label": "Specific Nature of Issue", "type": "select", "options": ["Rude / unprofessional behavior", "Teaching clarity / pace issue", "Attendance discrepancy", "Biased / delayed grading", "Other"]},
     ],
     "Food": [
-        {"key": "mess_name", "label": "Mess or Canteen Facility", "type": "text", "placeholder": "e.g. North Mess, Central Canteen"},
+        {"key": "mess_hostel", "label": "Mess / Hostel Dining Facility", "type": "select", "options": [*CAMPUS_HOSTELS, "Campus Central Canteen / Food Court", "Tech Park Food Court", "Other Campus Canteen"]},
         {"key": "meal_type", "label": "Meal Type", "type": "select", "options": ["Breakfast", "Lunch", "Snacks", "Dinner", "All Meals"]},
         {"key": "meal_date", "label": "Date of Occurrence", "type": "text", "placeholder": "e.g. Today / Nov 15 Lunch"},
         {"key": "food_issue", "label": "Specific Food Issue", "type": "select", "options": ["Taste & preparation quality", "Stale / uncooked food", "Hygiene / foreign particle / pest", "Shortage of food", "Water cooler hygiene"]},
         {"key": "health_impact", "label": "Did this cause any sickness or health issue?", "type": "select", "options": ["No", "Yes - Mild stomach upset", "Yes - Severe / visited clinic"]},
     ],
     "Infrastructure": [
-        {"key": "infra_location", "label": "Specific Campus Location (Building & Room No.)", "type": "text", "placeholder": "e.g. Tech Park, 4th Floor, Room 402"},
+        {"key": "infra_hostel_or_building", "label": "Hostel / Campus Building", "type": "select", "options": [*CAMPUS_HOSTELS, "Academic / Tech Park Building", "Sports Complex", "Other Campus Facility"]},
         {"key": "damaged_item", "label": "Damaged Item or Structure", "type": "text", "placeholder": "e.g. Table #14, Student bench, Window pane, Door latch"},
+        {"key": "room_number_area", "label": "Room / Hall / Location Details", "type": "text", "placeholder": "e.g. Room 402, 2nd Floor Corridor"},
         {"key": "damage_extent", "label": "Extent of Damage", "type": "select", "options": ["Completely broken / unusable", "Unstable / wobbly", "Minor damage / cosmetic crack"]},
         {"key": "safety_risk", "label": "Is this a physical safety hazard to students?", "type": "select", "options": ["No", "Moderate risk (sharp edge/tripping)", "High danger (immediate hazard)"]},
-        {"key": "pending_duration", "label": "How long has this been broken?", "type": "select", "options": ["Discovered today", "2 to 5 days", "More than a week"]},
     ],
     "Hostel": [
-        {"key": "hostel_block_room", "label": "Hostel Block & Room Number", "type": "text", "placeholder": "e.g. Block C, Room 312"},
-        {"key": "hostel_issue_type", "label": "Category of Hostel Concern", "type": "select", "options": ["Roommate conflict / change request", "Hostel cleanliness & common areas", "Curfew / in-time / gate pass rules", "Dorm maintenance visit needed", "Noise disturbance / quiet hours"]},
+        {"key": "hostel_name", "label": "Hostel / Block Name", "type": "select", "options": CAMPUS_HOSTELS},
+        {"key": "room_number", "label": "Room Number", "type": "text", "placeholder": "e.g. Room 312, 104-B"},
+        {"key": "hostel_issue_type", "label": "Category of Hostel Concern", "type": "select", "options": ["Roommate conflict / change request", "Hostel cleanliness & common areas", "Curfew / in-time / gate pass rules", "Dorm maintenance visit needed", "Noise disturbance / quiet hours", "Other"]},
         {"key": "duration", "label": "Duration of Issue", "type": "select", "options": ["First time today", "Occurring for a few days", "Persistent / recurring issue"]},
         {"key": "warden_contacted", "label": "Have you contacted the warden/caretaker?", "type": "select", "options": ["Not yet", "Yes - Awaiting action", "Yes - No response received"]},
-        {"key": "action_requested", "label": "Action Requested from Management", "type": "text", "placeholder": "e.g. Approve room transfer / inspect corridor"},
     ],
     "Electrical & Plumbing": [
-        {"key": "elec_plumb_location", "label": "Exact Location (Room, Lab, or Floor Washroom)", "type": "text", "placeholder": "e.g. Hostel Block B Room 204, or 3rd Floor Washroom"},
+        {"key": "elec_plumb_hostel", "label": "Hostel / Campus Facility", "type": "select", "options": [*CAMPUS_HOSTELS, "Academic / Department Lab", "Library Building", "Other Campus Facility"]},
+        {"key": "elec_plumb_room", "label": "Room / Washroom / Lab Location", "type": "text", "placeholder": "e.g. Room 204, or 3rd Floor Washroom"},
         {"key": "fixture_type", "label": "Faulty Fixture / Appliance", "type": "select", "options": ["Ceiling Fan", "Tube light / bulb", "Air Conditioner (AC)", "Flush / toilet tank", "Water tap / shower", "Power socket / switch", "Water geyser / cooler"]},
         {"key": "fault_type", "label": "Type of Fault", "type": "select", "options": ["Completely dead / not turning on", "Water leakage / flooding", "Sparking / electrical burning smell", "Low water pressure / no water", "Making abnormal noise"]},
         {"key": "risk_present", "label": "Is there active water overflow or shock risk?", "type": "select", "options": ["No", "Yes - Water overflow", "Yes - Electrical shock/spark risk"]},
-        {"key": "fault_duration", "label": "Duration of Fault", "type": "text", "placeholder": "e.g. Since yesterday morning"},
     ],
     "Academics": [
         {"key": "degree_sem", "label": "Degree & Semester", "type": "text", "placeholder": "e.g. B.Tech CSE 5th Semester"},
@@ -135,7 +163,7 @@ ASPECT_FOLLOWUP_QUESTIONS: dict[str, list[dict[str, Any]]] = {
         {"key": "academic_remedy", "label": "Suggested Resolution", "type": "text", "placeholder": "e.g. Reschedule lab slot / arrange remedial lecture"},
     ],
     "Internet & IT": [
-        {"key": "net_location", "label": "Location of Network Problem", "type": "text", "placeholder": "e.g. Tech Park 2nd Floor, or Hostel Block D"},
+        {"key": "net_hostel_or_area", "label": "Hostel / Campus Area", "type": "select", "options": [*CAMPUS_HOSTELS, "Academic Building / Tech Park", "Library", "Campus Grounds / Open Area"]},
         {"key": "network_name", "label": "Network or System Affected", "type": "select", "options": ["Campus-Student Wi-Fi", "Hostel Wi-Fi", "Lab LAN Connection", "Student ERP / LMS Portal", "Campus Email System"]},
         {"key": "device_type", "label": "Device Used", "type": "select", "options": ["Laptop (Windows/Mac/Linux)", "Mobile Phone (Android/iOS)", "Lab Desktop"]},
         {"key": "error_nature", "label": "Nature of Issue", "type": "select", "options": ["Cannot authenticate / captive portal error", "Connected without internet access", "Severely low speed / high latency", "Frequent disconnection"]},
