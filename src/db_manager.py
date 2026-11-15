@@ -129,11 +129,8 @@ def init_relational_db(db_path: str | Path | None = None) -> sqlite3.Connection:
     return conn
 
 
-def get_chroma_collection(
-    chroma_path: str | Path | None = None,
-    collection_name: str = DEFAULT_COLLECTION_NAME,
-) -> Any:
-    """Lazily initialize a persistent ChromaDB client and return the vector collection."""
+def get_chroma_client(chroma_path: str | Path | None = None) -> Any:
+    """Lazily initialize and return a persistent ChromaDB client."""
     resolved_path = _resolve_chroma_path(chroma_path)
     resolved_path.mkdir(parents=True, exist_ok=True)
     cache_key = str(resolved_path.resolve())
@@ -141,7 +138,15 @@ def get_chroma_collection(
     if cache_key not in _CHROMA_CLIENTS:
         _CHROMA_CLIENTS[cache_key] = chromadb.PersistentClient(path=str(resolved_path))
 
-    client = _CHROMA_CLIENTS[cache_key]
+    return _CHROMA_CLIENTS[cache_key]
+
+
+def get_chroma_collection(
+    chroma_path: str | Path | None = None,
+    collection_name: str = DEFAULT_COLLECTION_NAME,
+) -> Any:
+    """Lazily initialize a persistent ChromaDB client and return the vector collection."""
+    client = get_chroma_client(chroma_path)
     return client.get_or_create_collection(
         name=collection_name,
         metadata={"hnsw:space": "cosine"},
@@ -334,25 +339,53 @@ def store_feedback(
             )
             row_id = int(cursor.lastrowid)
 
-            active_collection.add(
-                embeddings=[vector],
-                documents=[cleaned_text],
-                metadatas=[
-                    {
-                        "name": name.strip(),
-                        "roll_number": roll_number.strip(),
-                        "department": department.strip(),
-                        "language": cleaned_language,
-                        "sentiment": sentiment,
-                        "aspect": aspect,
-                        "urgency": urgency,
-                        "theme": theme,
-                        "timestamp": timestamp,
-                        "engine": resolved_engine,
-                    }
-                ],
-                ids=[str(row_id)],
-            )
+            metadata_dict = {
+                "name": name.strip(),
+                "roll_number": roll_number.strip(),
+                "department": department.strip(),
+                "language": cleaned_language,
+                "sentiment": sentiment,
+                "aspect": aspect,
+                "urgency": urgency,
+                "theme": theme,
+                "timestamp": timestamp,
+                "engine": resolved_engine,
+            }
+            try:
+                active_collection.add(
+                    embeddings=[vector],
+                    documents=[cleaned_text],
+                    metadatas=[metadata_dict],
+                    ids=[str(row_id)],
+                )
+            except Exception as chroma_err:
+                err_str = str(chroma_err).lower()
+                is_dim_error = (
+                    "dimension" in err_str
+                    or isinstance(
+                        chroma_err,
+                        getattr(chromadb.errors, "InvalidDimensionException", ()),
+                    )
+                )
+                if is_dim_error:
+                    p_client = get_chroma_client(chroma_path)
+                    col_name = getattr(active_collection, "name", collection_name)
+                    try:
+                        p_client.delete_collection(name=col_name)
+                    except Exception:
+                        pass
+                    active_collection = p_client.get_or_create_collection(
+                        name=col_name,
+                        metadata={"hnsw:space": "cosine"},
+                    )
+                    active_collection.add(
+                        embeddings=[vector],
+                        documents=[cleaned_text],
+                        metadatas=[metadata_dict],
+                        ids=[str(row_id)],
+                    )
+                else:
+                    raise
 
             # Update persistent FAISS index
             try:
@@ -564,7 +597,15 @@ def search_similar_feedback(
     if where:
         query_kwargs["where"] = where
 
-    raw = active_collection.query(**query_kwargs)
+    try:
+        raw = active_collection.query(**query_kwargs)
+    except Exception as exc:
+        err_str = str(exc).lower()
+        if "dimension" in err_str or isinstance(
+            exc, getattr(chromadb.errors, "InvalidDimensionException", ())
+        ):
+            return []
+        raise
     ids = (raw.get("ids") or [[]])[0]
     docs = (raw.get("documents") or [[]])[0]
     metas = (raw.get("metadatas") or [[]])[0]

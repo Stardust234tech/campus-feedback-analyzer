@@ -114,8 +114,8 @@ def test_streamlit_app_student_submission_and_dashboard_render(monkeypatch):
     monkeypatch.setattr("app.analyze_feedback_multimode", lambda text, **kw: mock_res)
     monkeypatch.setattr("src.llm_engine.analyze_feedback", lambda text, **kw: mock_res)
     monkeypatch.setattr("src.llm_engine.analyze_feedback_multimode", lambda text, **kw: mock_res)
-    monkeypatch.setattr("app.get_embedding", lambda text: [1.0, 0.0, 0.0])
-    monkeypatch.setattr("src.embedding_engine.get_embedding", lambda text: [1.0, 0.0, 0.0])
+    monkeypatch.setattr("app.get_embedding", lambda text: [0.1] * 384)
+    monkeypatch.setattr("src.embedding_engine.get_embedding", lambda text: [0.1] * 384)
 
     at = AppTest.from_file(APP_PATH, default_timeout=30).run()
     at.text_area(key="student_feedback_input").input(
@@ -158,10 +158,10 @@ def test_streamlit_app_semantic_search_and_evaluation(monkeypatch):
         "Hostel Wi-Fi outage",
         "en",
         {"sentiment": "Negative", "aspect": "Hostel", "urgency": "High", "theme": "Fix Wi-Fi"},
-        [1.0, 0.0, 0.0],
+        [0.1] * 384,
     )
-    monkeypatch.setattr("app.get_embedding", lambda text: [0.99, 0.01, 0.0])
-    monkeypatch.setattr("src.embedding_engine.get_embedding", lambda text: [0.99, 0.01, 0.0])
+    monkeypatch.setattr("app.get_embedding", lambda text: [0.1] * 384)
+    monkeypatch.setattr("src.embedding_engine.get_embedding", lambda text: [0.1] * 384)
     monkeypatch.setattr(
         "src.evaluation.evaluate_csv",
         lambda path: {

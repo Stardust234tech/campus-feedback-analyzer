@@ -572,3 +572,33 @@ def test_store_and_search_jev_engine(tmp_path):
     )
     assert len(matches) == 1
     assert matches[0]["metadata"]["engine"] == "jev"
+
+
+def test_store_feedback_recovers_from_chroma_dimension_mismatch(tmp_path):
+    db_file = tmp_path / "dim_test.db"
+    chroma_dir = tmp_path / "chroma_dim"
+
+    # Store first item with dimension 3
+    store_feedback(
+        "Initial 3-dim text",
+        "en",
+        {"sentiment": "Neutral", "aspect": "Hostel", "urgency": "Low", "theme": "Initial"},
+        [1.0, 0.0, 0.0],
+        db_path=db_file,
+        chroma_path=chroma_dir,
+    )
+
+    # Now store second item with dimension 384 - should automatically recover and succeed
+    row_id = store_feedback(
+        "New 384-dim text",
+        "en",
+        {"sentiment": "Negative", "aspect": "Food", "urgency": "High", "theme": "New 384"},
+        [0.1] * 384,
+        db_path=db_file,
+        chroma_path=chroma_dir,
+    )
+
+    assert row_id == 2
+    records = get_all_feedback(db_path=db_file)
+    assert len(records) == 2
+
