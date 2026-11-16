@@ -25,6 +25,10 @@ def test_generate_jev_theme_keywords():
     assert generate_jev_theme("Faculty", "Negative", "professors rush through syllabus") == "Address faculty grievance"
     assert generate_jev_theme("Admin & Accounts", "Positive", "Friendly campus office") == "Maintain high quality admin & accounts"
     assert generate_jev_theme("Admin & Accounts", "Negative", "Delay in hall ticket") == "Address admin & accounts complaints"
+    assert generate_jev_theme("Classroom", "Negative", "leaking wall in classroom") == "Fix classroom facilities"
+    assert generate_jev_theme("Sports & Gymnasium", "Negative", "badminton court net broken") == "Improve sports & gym facilities"
+    assert generate_jev_theme("Medical & Health", "Negative", "campus clinic doctor unavailable") == "Address campus medical services"
+    assert generate_jev_theme("Security & Safety", "Negative", "cctv cameras not working near gate") == "Enhance campus safety & security"
 
 
 def test_analyze_feedback_jev_validates_input():

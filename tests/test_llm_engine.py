@@ -18,6 +18,7 @@ from src.llm_engine import (
     URGENCY_LEVELS,
     analyze_feedback,
     get_aspect_followup_questions,
+    parse_aspect_list,
 )
 
 
@@ -396,6 +397,29 @@ def test_audit_classification_matching_and_conflict():
     assert c_corr4 == 0
     assert "Initial AI classified this query as 'Hostel'" in reason4
     assert "Electrical & Plumbing" in reason4
+
+
+def test_new_campus_aspects_and_classroom_multi_aspect():
+    assert "Classroom" in ASPECTS
+    assert "Sports & Gymnasium" in ASPECTS
+    assert "Medical & Health" in ASPECTS
+    assert "Security & Safety" in ASPECTS
+    assert len(ASPECTS) == 14
+
+    # Test alias and multi-aspect parsing
+    assert parse_aspect_list("classroom") == ["Classroom"]
+    assert parse_aspect_list(["classroom", "infra"]) == ["Classroom", "Infrastructure"]
+    assert parse_aspect_list(["gym", "sports"]) == ["Sports & Gymnasium"]
+    assert parse_aspect_list(["clinic", "doctor"]) == ["Medical & Health"]
+    assert parse_aspect_list(["security", "cctv"]) == ["Security & Safety"]
+
+    # Verify each new aspect has 5 questions with timeframe
+    for new_asp in ("Classroom", "Sports & Gymnasium", "Medical & Health", "Security & Safety"):
+        qs = get_aspect_followup_questions(new_asp)
+        assert len(qs) == 5
+        tf = [q for q in qs if q.get("options") == OCCURRENCE_TIMEFRAME_OPTIONS]
+        assert len(tf) == 1
+
 
 
 

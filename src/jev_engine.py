@@ -34,6 +34,20 @@ _ASPECT_LOOKUP.update({
     "bus": "Transport",
     "prof": "Faculty",
     "professor": "Faculty",
+    "infra": "Infrastructure",
+    "classroom": "Classroom",
+    "classrooms": "Classroom",
+    "class": "Classroom",
+    "sports": "Sports & Gymnasium",
+    "gym": "Sports & Gymnasium",
+    "gymnasium": "Sports & Gymnasium",
+    "medical": "Medical & Health",
+    "health": "Medical & Health",
+    "clinic": "Medical & Health",
+    "doctor": "Medical & Health",
+    "security": "Security & Safety",
+    "safety": "Security & Safety",
+    "guard": "Security & Safety",
 })
 _URGENCY_LOOKUP = {value.lower(): value for value in URGENCY_LEVELS}
 
@@ -53,18 +67,22 @@ JEV_QUESTIONS = {
     },
     "aspect": {
         "type": "choice",
-        "instructions": "Classify the primary campus aspect addressed by this feedback into one of the 10 predefined aspects.",
+        "instructions": "Classify the primary campus aspect addressed by this feedback into one of the 14 predefined aspects.",
         "criteria": {
             "Food": "Mess food, canteen, cafeteria, meal quality, hygiene, dining, breakfast, lunch, dinner",
             "Hostel": "Hostel room living, dorm stay, roommate issues, night curfew, dorm rules, warden",
             "Academics": "Courses, syllabus coverage, timetable clash, exams, grading, attendance tracking",
             "Faculty": "Professors, teaching quality, teacher attitude, rude behavior, lecture clarity, doubts",
-            "Infrastructure": "Classroom buildings, furniture, tables, chairs, desks, benches, civil structures, campus roads",
+            "Infrastructure": "General campus buildings, furniture, tables, chairs, civil structures, campus roads",
             "Electrical & Plumbing": "Lights, ceiling fans, AC, power outages, water supply, washrooms, flush, taps, geysers",
             "Internet & IT": "Campus/Hostel Wi-Fi, LAN connectivity, college ERP/LMS portal, lab computer network",
             "Library": "Library books, study hall silence, book availability, digital library portal",
             "Transport": "College buses, shuttles, bus delays, overcrowding, campus parking",
             "Admin & Accounts": "Fees, tuition receipts, scholarships, ID cards, certificates, administrative offices",
+            "Classroom": "Lecture halls, smartboards, classroom projectors, blackboard, classroom benches, classroom leaks",
+            "Sports & Gymnasium": "Gym, fitness center, playground, sports equipment, athletic courts, sports coach",
+            "Medical & Health": "Campus clinic, health center, dispensary, doctor availability, first aid, medicines",
+            "Security & Safety": "Campus guards, security gates, CCTV cameras, night safety, trespassing, theft",
         },
     },
     "urgency": {
@@ -101,6 +119,14 @@ def generate_jev_theme(aspect: str, sentiment: str, raw_text: str) -> str:
         return "Improve campus transport service"
     if "fee" in lower_raw or "receipt" in lower_raw:
         return "Resolve fee & account issues"
+    if any(k in lower_raw for k in ("classroom", "class room", "lecture hall", "smartboard", "projector")):
+        return "Fix classroom facilities"
+    if any(k in lower_raw for k in ("gym", "gymnasium", "sports", "playground", "court", "badminton", "cricket")):
+        return "Improve sports & gym facilities"
+    if any(k in lower_raw for k in ("clinic", "health", "doctor", "medical", "dispensary", "medicine", "first aid")):
+        return "Address campus medical services"
+    if any(k in lower_raw for k in ("security", "guard", "safety", "cctv", "gate", "theft", "stolen")):
+        return "Enhance campus safety & security"
 
     if sent_clean == "Positive":
         return f"Maintain high quality {aspect_clean.lower()}"
@@ -196,6 +222,12 @@ def analyze_feedback_jev(
             detected_aspects.append("Electrical & Plumbing")
         elif aspect_val == "Library" and any(w in lower_t for w in ("ac", "air conditioning", "fan", "light")):
             detected_aspects.append("Electrical & Plumbing")
+        elif aspect_val == "Classroom" and any(w in lower_t for w in ("leak", "wall", "ceiling", "building", "infra")):
+            detected_aspects.append("Infrastructure")
+        elif aspect_val == "Classroom" and any(w in lower_t for w in ("projector", "fan", "light", "ac", "electrical")):
+            detected_aspects.append("Electrical & Plumbing")
+        elif aspect_val == "Infrastructure" and any(w in lower_t for w in ("classroom", "class", "lecture")):
+            detected_aspects.append("Classroom")
 
         aspects = parse_aspect_list(detected_aspects)
         aspect = aspects[0]

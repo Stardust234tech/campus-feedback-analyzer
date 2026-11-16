@@ -31,6 +31,10 @@ ASPECTS = (
     "Library",
     "Transport",
     "Admin & Accounts",
+    "Classroom",
+    "Sports & Gymnasium",
+    "Medical & Health",
+    "Security & Safety",
 )
 URGENCY_LEVELS = ("Low", "Medium", "High")
 
@@ -53,6 +57,45 @@ _ASPECT_LOOKUP.update({
     "professor": "Faculty",
     "teachers": "Faculty",
     "teacher": "Faculty",
+    "infra": "Infrastructure",
+    # Classroom aliases
+    "classroom": "Classroom",
+    "classrooms": "Classroom",
+    "class": "Classroom",
+    "classes": "Classroom",
+    "lecture hall": "Classroom",
+    "lecture halls": "Classroom",
+    "smartboard": "Classroom",
+    "blackboard": "Classroom",
+    "whiteboard": "Classroom",
+    # Sports & Gymnasium aliases
+    "sports": "Sports & Gymnasium",
+    "gym": "Sports & Gymnasium",
+    "gymnasium": "Sports & Gymnasium",
+    "fitness": "Sports & Gymnasium",
+    "playground": "Sports & Gymnasium",
+    "ground": "Sports & Gymnasium",
+    "court": "Sports & Gymnasium",
+    "athletics": "Sports & Gymnasium",
+    # Medical & Health aliases
+    "medical": "Medical & Health",
+    "health": "Medical & Health",
+    "clinic": "Medical & Health",
+    "dispensary": "Medical & Health",
+    "hospital": "Medical & Health",
+    "doctor": "Medical & Health",
+    "nurse": "Medical & Health",
+    "first aid": "Medical & Health",
+    "medicine": "Medical & Health",
+    # Security & Safety aliases
+    "security": "Security & Safety",
+    "safety": "Security & Safety",
+    "guard": "Security & Safety",
+    "guards": "Security & Safety",
+    "gate": "Security & Safety",
+    "cctv": "Security & Safety",
+    "theft": "Security & Safety",
+    "harassment": "Security & Safety",
 })
 _URGENCY_LOOKUP = {value.lower(): value for value in URGENCY_LEVELS}
 
@@ -116,21 +159,26 @@ Understand Romanized Hindi (Hinglish) and Romanized Tamil (Tanglish) vocabulary 
 - Broken/damage furniture complaints: 'table odanjuduchu' / 'chair tut gaya' -> Negative sentiment, Infrastructure
 - Electrical/water complaints: 'fan kharab' / 'light not working' / 'flush not working' -> Negative, Electrical & Plumbing
 - Rude behavior/teaching: 'faculty is rude' / 'professor rushed syllabus' -> Negative, Faculty
+- Classroom complaints: 'leaking wall in class' / 'projector not working in classroom' -> Negative, Classroom
 
 Analyze the feedback and classify it strictly into the following JSON fields:
 - sentiment: Must be exactly one of "Positive", "Negative", or "Neutral". Broken or damaged equipment/furniture complaints are Negative.
-- aspects: A JSON array of 1 to 3 applicable campus aspects (most relevant first), chosen strictly from the 10 predefined campus aspects:
+- aspects: A JSON array of 1 to 3 applicable campus aspects (most relevant first), chosen strictly from the 14 predefined campus aspects:
   * "Faculty" (professors, teaching clarity, teacher attitude, lectures, doubts)
   * "Academics" (courses, syllabus, attendance, timetable, curriculum, exams, grading)
   * "Hostel" (dorms, hostel room stay, roommate issues, night curfew, dorm rules)
   * "Food" (mess food, canteens, cafeterias, meal quality, hygiene, dining)
-  * "Infrastructure" (classrooms, furniture, tables, chairs, desks, benches, campus buildings, roads)
+  * "Infrastructure" (general campus buildings, roads, civil structures, campus grounds)
   * "Electrical & Plumbing" (fans, lights, AC, power outages, water supply, washrooms, flush, taps)
   * "Internet & IT" (Wi-Fi, LAN, college portal, lab computers, network downtime)
   * "Library" (library books, quiet study hall, digital resources, access)
   * "Transport" (college buses, vans, shuttles, campus parking)
   * "Admin & Accounts" (fees, receipts, ID cards, certificates, scholarships, office administration)
-  (Examples with multiple aspects: 'professors teach well' -> ["Faculty", "Academics"]; 'hostel wifi is down' -> ["Hostel", "Internet & IT"]; 'library AC broken' -> ["Library", "Electrical & Plumbing"]).
+  * "Classroom" (lecture halls, classroom facilities, desks/benches in class, projectors, smartboards, class acoustics)
+  * "Sports & Gymnasium" (gym equipment, sports grounds, athletic courts, indoor sports, physical fitness)
+  * "Medical & Health" (health center, campus clinic, doctor availability, emergency medicines, first aid)
+  * "Security & Safety" (campus guards, entry gates, CCTV coverage, harassment prevention, night safety)
+  (Examples with multiple aspects: 'professors teach well' -> ["Faculty", "Academics"]; 'leaking wall in class' -> ["Classroom", "Infrastructure", "Electrical & Plumbing"]; 'projector not working in classroom' -> ["Classroom", "Electrical & Plumbing"]; 'hostel wifi is down' -> ["Hostel", "Internet & IT"]; 'library AC broken' -> ["Library", "Electrical & Plumbing"]).
 - aspect: The single primary campus aspect (must match the first item in 'aspects').
 - urgency: Must be exactly one of "Low", "Medium", or "High" (High for safety, health, prolonged outages, or severe disruption; Medium for recurring/moderate issues; Low for minor complaints or positive feedback).
 - theme: A concise 3-5 word actionable summary written in English, regardless of the input language (e.g. 'Repair broken campus furniture').
@@ -376,6 +424,34 @@ ASPECT_FOLLOWUP_QUESTIONS: dict[str, list[dict[str, Any]]] = {
         {"key": "timeframe", "label": "How long has this request been pending?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
         {"key": "admin_blocker", "label": "Response / Blocker Encountered", "type": "text", "placeholder": "e.g. Counter was closed / portal payment failed"},
     ],
+    "Classroom": [
+        {"key": "class_building_room", "label": "Building & Room / Hall Number", "type": "text", "placeholder": "e.g. Tech Block A - Room 304, or Main Auditorium"},
+        {"key": "class_issue_type", "label": "Primary Classroom Issue", "type": "select", "options": ["Projector / Audio-Visual setup failed", "Broken desks / chairs / benches", "Water seepage / leaking ceiling / damaged walls", "Air conditioning / ventilation / fan issue", "Dirty / uncleaned room & chalkboard"]},
+        {"key": "class_timing_affected", "label": "Class Sessions Affected", "type": "select", "options": ["Morning lectures (8 AM - 12 PM)", "Afternoon lectures (1 PM - 5 PM)", "Evening labs / seminars", "All day long"]},
+        {"key": "timeframe", "label": "How long has this classroom issue persisted?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
+        {"key": "lecture_disrupted", "label": "Has this disrupted ongoing lectures / exams?", "type": "select", "options": ["Yes - Classes had to be relocated", "Yes - Heavy disruption during lecture", "No - Manageable but inconvenient"]},
+    ],
+    "Sports & Gymnasium": [
+        {"key": "sports_facility", "label": "Sports Facility / Area", "type": "select", "options": ["Campus Gym / Fitness Center", "Football / Cricket Ground", "Basketball Court", "Badminton / Squash Indoor Court", "Athletics Track", "Swimming Pool", "Table Tennis / Indoor Games Area"]},
+        {"key": "sports_issue", "label": "Specific Nature of Grievance", "type": "select", "options": ["Damaged / broken gym or sports equipment", "Unmaintained / waterlogged ground or court", "Shortage of equipment / balls / gear", "Lack of trainer / coach supervision", "Restricted access / unfair operational timings"]},
+        {"key": "timeframe", "label": "How long or often has this issue occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
+        {"key": "equipment_name", "label": "Specific Equipment / Machine Involved (if applicable)", "type": "text", "placeholder": "e.g. Treadmill #3, Badminton net, Cricket pitch turf"},
+        {"key": "sports_officer_contacted", "label": "Reported to Physical Education / Sports Officer?", "type": "select", "options": ["No", "Yes - Spoke with gym trainer", "Yes - Formal complaint submitted to Sports Director"]},
+    ],
+    "Medical & Health": [
+        {"key": "clinic_location", "label": "Medical Facility Visited", "type": "select", "options": ["Campus Health Center / Clinic", "Hostel First Aid Post", "Emergency Ambulance Service"]},
+        {"key": "medical_issue_category", "label": "Nature of Medical Concern", "type": "select", "options": ["Doctor / nurse not available during posted hours", "Essential medicines / first aid supplies out of stock", "Emergency response delay / ambulance unavailable", "Hygiene / cleanliness of clinic premises", "Inadequate diagnosis / treatment advice"]},
+        {"key": "timeframe", "label": "When did this medical concern occur?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
+        {"key": "urgency_context", "label": "Urgency / Severity of the Situation", "type": "select", "options": ["Critical emergency / required external hospitalization", "Moderate illness needing active medical care", "Minor first aid / regular consultation"]},
+        {"key": "escalation_status", "label": "Was the incident escalated to Chief Medical Officer / Dean?", "type": "select", "options": ["No", "Yes - Dean of Student Affairs alerted", "Yes - Case currently under review"]},
+    ],
+    "Security & Safety": [
+        {"key": "security_location", "label": "Campus Location / Gate Involved", "type": "select", "options": ["Main Campus Entrance Gate", "Hostel Outer Boundary / Gate", "Parking Lot / Bike Stand", "Dark / Poorly Lit Pathway", "Tech Park / Academic Corridor", "Other Campus Perimeter"]},
+        {"key": "security_concern_type", "label": "Nature of Security Grievance", "type": "select", "options": ["Trespassing / unauthorized persons on campus", "Poor lighting at night / unsafe pathway", "Harassment / intimidation / ragging concern", "Lost / stolen personal belongings or vehicle", "CCTV cameras non-functional / blind spots", "Rude / unhelpful guard behavior"]},
+        {"key": "timeframe", "label": "How long or when did this security concern occur?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
+        {"key": "reported_to_guard", "label": "Was the matter reported to on-duty Security Personnel?", "type": "select", "options": ["No", "Yes - Spoke with Chief Security Officer", "Yes - Security log entry recorded"]},
+        {"key": "immediate_safety_risk", "label": "Is there an ongoing safety risk for other students?", "type": "select", "options": ["Yes - High immediate risk (requires urgent patrol)", "Moderate risk (needs timely intervention)", "No - Isolated / resolved incident"]},
+    ],
 }
 
 
@@ -413,7 +489,7 @@ class FeedbackAnalysis(BaseModel):
     )
     aspect: str = Field(
         ...,
-        description="Primary campus aspect addressed by the feedback from the 10 predefined categories.",
+        description="Primary campus aspect addressed by the feedback from the 14 predefined categories.",
     )
     aspects: list[str] = Field(
         default_factory=list,
