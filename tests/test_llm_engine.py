@@ -336,4 +336,46 @@ def test_campus_departments_and_tailored_subjects():
     assert "Concrete Technology & Cement Chemistry" not in course_q["options"]
 
 
+def test_audit_classification_matching_and_conflict():
+    from src.llm_engine import audit_classification
+
+    # 1. Matching aspects -> correct classification (1, "")
+    c_corr, reason = audit_classification("The rice is cold", "Food", "Food")
+    assert c_corr == 1
+    assert reason == ""
+
+    # Case-insensitive match
+    c_corr2, reason2 = audit_classification("The rice is cold", "food", "Food")
+    assert c_corr2 == 1
+    assert reason2 == ""
+
+    # 2. Conflicting aspects with mock client
+    mock_client = MagicMock()
+    mock_client.chat.return_value = {
+        "message": {"content": "The query specifically describes plumbing and tap leakage rather than general hostel rooms."}
+    }
+    c_corr3, reason3 = audit_classification(
+        "Water leaking from bathroom tap",
+        "Hostel",
+        "Electrical & Plumbing",
+        client=mock_client,
+    )
+    assert c_corr3 == 0
+    assert "plumbing" in reason3.lower()
+
+    # 3. Fallback when client raises an exception
+    bad_client = MagicMock()
+    bad_client.chat.side_effect = RuntimeError("Ollama connection failed")
+    c_corr4, reason4 = audit_classification(
+        "Water leaking from bathroom tap",
+        "Hostel",
+        "Electrical & Plumbing",
+        client=bad_client,
+    )
+    assert c_corr4 == 0
+    assert "Initial AI classified this query as 'Hostel'" in reason4
+    assert "Electrical & Plumbing" in reason4
+
+
+
 

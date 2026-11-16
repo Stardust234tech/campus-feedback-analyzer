@@ -300,3 +300,59 @@ def test_streamlit_app_evaluation_comparison_mode(monkeypatch):
     assert any("Head-to-Head Comparison: LLM vs JEV" in md.value for md in at.markdown)
 
 
+def test_streamlit_app_student_aspect_correction_and_admin_alert(monkeypatch):
+    mock_res = {
+        "sentiment": "Negative",
+        "aspect": "Hostel",
+        "urgency": "High",
+        "theme": "Fix hostel room tap",
+    }
+    monkeypatch.setattr("app.analyze_feedback_multimode", lambda text, **kw: mock_res)
+    monkeypatch.setattr("src.llm_engine.analyze_feedback_multimode", lambda text, **kw: mock_res)
+    monkeypatch.setattr("app.get_embedding", lambda text: [0.1] * 384)
+    monkeypatch.setattr("src.embedding_engine.get_embedding", lambda text: [0.1] * 384)
+    monkeypatch.setattr(
+        "app.audit_classification",
+        lambda raw, pred, conf, **kw: (0, f"Query relates to plumbing, but was initially classified as '{pred}'."),
+    )
+
+    at = AppTest.from_file(APP_PATH, default_timeout=30).run()
+    at.text_area(key="student_feedback_input").input("Water leaking from washroom tap in room 204.")
+    # Step 1: Analyze query
+    at.button(key="submit_feedback_btn").click().run()
+    assert not at.exception
+
+    # Step 2: Student changes aspect to "Electrical & Plumbing"
+    at.selectbox(key="confirmed_aspect_selectbox").select("Electrical & Plumbing").run()
+    assert not at.exception
+
+    # Submit final ticket
+    at.button(key="submit_final_ticket_btn").click().run()
+    assert not at.exception
+    assert any("registered successfully" in s.value for s in at.success)
+    assert any("Aspect Misclassification Logged" in w.value for w in at.warning)
+
+    # Re-render to check Admin Dashboard
+    at2 = AppTest.from_file(APP_PATH, default_timeout=30).run()
+    assert not at2.exception
+    # Check that misclassification alert appears in human-in-the-loop section
+    warnings = [w.value for w in at2.warning]
+    print("DEBUG at2 warnings:", warnings)
+    assert any("Misclassification Alert" in w for w in warnings)
+    assert any("plumbing" in w.lower() for w in warnings)
+    assert at2.checkbox(key="ack_misclass_1").value is False
+
+    # Acknowledge misclassification alert and verify ticket
+    at2.checkbox(key="ack_misclass_1").check().run()
+    assert not at2.exception
+    at2.button(key="verify_feedback_btn").click().run()
+    assert not at2.exception
+
+    # Verify DB record is marked verified by admin
+    stored_rows = get_all_feedback()
+    assert len(stored_rows) == 1
+    assert stored_rows[0]["human_verified"] is True
+    assert stored_rows[0]["aspect"] == "Electrical & Plumbing"
+
+
+

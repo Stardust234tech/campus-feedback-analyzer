@@ -565,3 +565,71 @@ def analyze_feedback_multimode(
     if isinstance(result, dict) and "error" not in result:
         result["engine"] = "llm"
     return result
+
+
+def audit_classification(
+    raw_text: str,
+    predicted_aspect: str,
+    confirmed_aspect: str,
+    *,
+    details: dict[str, Any] | None = None,
+    model: str | None = None,
+    host: str | None = None,
+    client: Any | None = None,
+) -> tuple[int, str]:
+    """Audit whether the aspect was classified correctly and provide a concise reason if wrong.
+
+    If confirmed_aspect matches predicted_aspect (case-insensitive), returns (1, "").
+    If confirmed_aspect differs from predicted_aspect, queries the LLM (or falls back to rule-based explanation)
+    to generate a concise 1-2 sentence explanation of why the initial prediction was inaccurate.
+
+    Returns:
+        (classified_correctly [0 or 1], wrong_classification_reason [str])
+    """
+    clean_pred = str(predicted_aspect or "").strip()
+    clean_conf = str(confirmed_aspect or "").strip()
+
+    if clean_pred.lower() == clean_conf.lower():
+        return 1, ""
+
+    fallback_reason = (
+        f"Initial AI classified this query as '{clean_pred}', "
+        f"but student verified it belongs to '{clean_conf}'."
+    )
+
+    details_summary = ""
+    if isinstance(details, dict) and details:
+        details_summary = " Follow-up answers: " + ", ".join(f"{k}: {v}" for k, v in details.items() if v)
+
+    prompt = (
+        f"A student submitted campus feedback:\n"
+        f"Query: \"{raw_text.strip()}\"\n"
+        f"Initial AI predicted aspect: '{clean_pred}'\n"
+        f"Student corrected aspect: '{clean_conf}'\n"
+        f"{details_summary}\n\n"
+        f"In 1 clear, concise sentence (maximum 25 words), explain why the initial prediction "
+        f"'{clean_pred}' was inaccurate and how the issue actually relates to '{clean_conf}'."
+    )
+
+    try:
+        resolved_model, resolved_host = _get_ollama_config(model=model, host=host)
+        active_client = client or ollama.Client(host=resolved_host)
+        response = active_client.chat(
+            model=resolved_model,
+            messages=[
+                {
+                    "role": "system",
+                    "content": "You are an AI auditor for a campus feedback system. Provide a brief, objective 1-sentence explanation of why an initial classification was mistaken.",
+                },
+                {"role": "user", "content": prompt},
+            ],
+            options={"temperature": 0.1},
+        )
+        content = _extract_message_content(response)
+        reason = content.strip().strip('"').strip("'")
+        if not reason:
+            return 0, fallback_reason
+        return 0, reason
+    except Exception:
+        return 0, fallback_reason
+

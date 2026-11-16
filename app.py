@@ -23,6 +23,7 @@ from src.db_manager import (
     get_all_feedback,
     init_relational_db,
     mark_feedback_verified,
+    predict_aspect_sentiment_knn,
     search_feedback_faiss,
     search_similar_feedback,
     store_feedback,
@@ -52,6 +53,7 @@ from src.llm_engine import (
     URGENCY_LEVELS,
     analyze_feedback,
     analyze_feedback_multimode,
+    audit_classification,
     get_aspect_followup_questions,
 )
 
@@ -198,6 +200,8 @@ def process_feedback_submission(
     mode: str = "llm",
     api_key: str | None = None,
     endpoint: str | None = None,
+    classified_correctly: int | bool = 1,
+    wrong_classification_reason: str = "",
 ) -> tuple[int, str, dict[str, Any]]:
     """Run pipeline for a single student feedback submission.
 
@@ -219,6 +223,8 @@ def process_feedback_submission(
 
     if chosen_mode == "jev":
         ai_results = analyze_feedback_jev(cleaned, api_key=api_key, endpoint=endpoint)
+    elif chosen_mode in ("hybrid", "auto"):
+        ai_results = analyze_feedback_multimode(cleaned, mode=chosen_mode, api_key=api_key, endpoint=endpoint)
     else:
         ai_results = analyze_feedback(cleaned)
         if isinstance(ai_results, dict) and "error" not in ai_results:
@@ -247,6 +253,8 @@ def process_feedback_submission(
         roll_number=roll_number,
         department=department,
         details=details,
+        classified_correctly=classified_correctly,
+        wrong_classification_reason=wrong_classification_reason,
         engine=chosen_mode,
     )
     return row_id, language, ai_results
@@ -384,6 +392,11 @@ def _render_student_tab() -> None:
             try:
                 api_key = st.session_state.get("jev_api_key") or os.getenv("JEV_API_KEY") or os.getenv("OPENCODE_API_KEY")
                 endpoint = st.session_state.get("jev_endpoint") or os.getenv("JEV_ENDPOINT") or DEFAULT_OPENCODE_ENDPOINT
+
+                # Option 1: Cross-lingual semantic k-NN classification on verified reference embeddings
+                query_vector = get_embedding(user_text.strip())
+                knn_pred = predict_aspect_sentiment_knn(query_vector, k=3)
+
                 ai_results = analyze_feedback_multimode(
                     user_text.strip(),
                     mode="hybrid",
@@ -393,6 +406,12 @@ def _render_student_tab() -> None:
                 if "error" in ai_results:
                     st.error(f"Analysis failed: {ai_results['error']}")
                     return
+
+                # If k-NN returned verified predictions, use them for language-agnostic aspect and sentiment
+                if knn_pred:
+                    ai_results["aspect"] = knn_pred["aspect"]
+                    ai_results["sentiment"] = knn_pred["sentiment"]
+                    ai_results["knn_confidence"] = knn_pred["confidence"]
 
                 st.session_state["ticket_draft"] = {
                     "name": res_name,
@@ -451,6 +470,16 @@ def _render_student_tab() -> None:
                 try:
                     api_key = st.session_state.get("jev_api_key") or os.getenv("JEV_API_KEY") or os.getenv("OPENCODE_API_KEY")
                     endpoint = st.session_state.get("jev_endpoint") or os.getenv("JEV_ENDPOINT") or DEFAULT_OPENCODE_ENDPOINT
+
+                    # Audit classification: check if student modified aspect from initial prediction
+                    pred_asp = draft["predicted_aspect"]
+                    classified_correctly, wrong_classification_reason = audit_classification(
+                        draft["raw_text"],
+                        pred_asp,
+                        confirmed_aspect,
+                        details=answers,
+                    )
+
                     row_id, lang, final_results = process_feedback_submission(
                         draft["raw_text"],
                         name=draft["name"],
@@ -461,6 +490,8 @@ def _render_student_tab() -> None:
                         mode=draft["mode"],
                         api_key=api_key,
                         endpoint=endpoint,
+                        classified_correctly=classified_correctly,
+                        wrong_classification_reason=wrong_classification_reason,
                     )
                     st.session_state["ticket_submitted"] = {
                         "ticket_id": row_id,
@@ -473,6 +504,8 @@ def _render_student_tab() -> None:
                         "engine": draft["mode"].upper(),
                         "details": answers,
                         "language": lang,
+                        "classified_correctly": bool(classified_correctly),
+                        "wrong_classification_reason": wrong_classification_reason,
                     }
                     st.session_state.pop("ticket_draft", None)
                     st.rerun()
@@ -483,6 +516,11 @@ def _render_student_tab() -> None:
     receipt = st.session_state.get("ticket_submitted")
     if receipt:
         st.success(f"🎉 **Ticket #{receipt['ticket_id']} registered successfully!** (Language: `{receipt.get('language')}`)")
+        if not receipt.get("classified_correctly", True):
+            st.warning(
+                f"⚠️ **Aspect Misclassification Logged**: Category updated to **`{receipt.get('aspect')}`**.\n\n"
+                f"**Audit Note**: {receipt.get('wrong_classification_reason')}"
+            )
         r1, r2, r3, r4 = st.columns(4)
         r1.metric("Student", receipt["name"])
         r2.metric("Confirmed Aspect", receipt["aspect"])
@@ -612,7 +650,12 @@ def _render_admin_tab() -> None:
         for col_name in ["name", "roll_number", "department", "engine"]:
             if col_name in df.columns:
                 table_cols.append(col_name)
-        table_cols.extend(["aspect", "urgency", "sentiment", "theme", "human_verified", "raw_text"])
+        table_cols.extend(["aspect", "urgency", "sentiment", "theme", "human_verified"])
+        if "classified_correctly" in df.columns:
+            table_cols.append("classified_correctly")
+        if "wrong_classification_reason" in df.columns:
+            table_cols.append("wrong_classification_reason")
+        table_cols.append("raw_text")
         st.dataframe(
             df[table_cols],
             use_container_width=True,
@@ -648,6 +691,21 @@ def _render_admin_tab() -> None:
                 key="verify_feedback_id",
             )
             current_row = df[df["id"] == selected_id].iloc[0]
+            is_misclassified = not bool(current_row.get("classified_correctly", True))
+            misclass_reason = str(current_row.get("wrong_classification_reason") or "")
+
+            if is_misclassified:
+                st.warning(
+                    f"⚠️ **Misclassification Alert**: This ticket was flagged as wrongly classified by the AI/Student.\n\n"
+                    f"**Reason**: {misclass_reason}"
+                )
+                ack_misclass = st.checkbox(
+                    "I acknowledge this ticket was flagged as misclassified and confirm approval.",
+                    key=f"ack_misclass_{selected_id}",
+                )
+            else:
+                ack_misclass = True
+
             v_col1, v_col2, v_col3 = st.columns(3)
             new_sentiment = v_col1.selectbox(
                 "Sentiment",
@@ -667,13 +725,19 @@ def _render_admin_tab() -> None:
                 index=URGENCY_LEVELS.index(current_row["urgency"]) if current_row["urgency"] in URGENCY_LEVELS else 0,
                 key="verify_urgency",
             )
-            if st.button("Verify & Save", key="verify_feedback_btn"):
+
+            if not ack_misclass:
+                st.info("ℹ️ Please check the acknowledgment box above to approve this flagged ticket.")
+
+            if st.button("Verify & Save", key="verify_feedback_btn", disabled=not ack_misclass):
                 ok = mark_feedback_verified(
                     int(selected_id),
                     verified=True,
                     sentiment=new_sentiment,
                     aspect=new_aspect,
                     urgency=new_urgency,
+                    classified_correctly=1,
+                    wrong_classification_reason=misclass_reason,
                 )
                 if ok:
                     st.success(f"Record #{selected_id} verified and synced.")

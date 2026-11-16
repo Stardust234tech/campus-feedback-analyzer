@@ -103,6 +103,8 @@ def init_relational_db(db_path: str | Path | None = None) -> sqlite3.Connection:
             theme TEXT,
             details TEXT NOT NULL DEFAULT '{}',
             human_verified INTEGER NOT NULL DEFAULT 0,
+            classified_correctly INTEGER NOT NULL DEFAULT 1,
+            wrong_classification_reason TEXT NOT NULL DEFAULT '',
             embedding BLOB,
             engine TEXT NOT NULL DEFAULT 'llm'
         )
@@ -119,6 +121,9 @@ def init_relational_db(db_path: str | Path | None = None) -> sqlite3.Connection:
         ("department", "TEXT NOT NULL DEFAULT ''"),
         ("details", "TEXT NOT NULL DEFAULT '{}'"),
         ("theme", "TEXT"),
+        ("human_verified", "INTEGER NOT NULL DEFAULT 0"),
+        ("classified_correctly", "INTEGER NOT NULL DEFAULT 1"),
+        ("wrong_classification_reason", "TEXT NOT NULL DEFAULT ''"),
         ("embedding", "BLOB"),
         ("engine", "TEXT NOT NULL DEFAULT 'llm'"),
     ]:
@@ -256,6 +261,9 @@ def store_feedback(
     roll_number: str = "",
     department: str = "",
     details: dict[str, Any] | str | None = None,
+    human_verified: int | bool = 0,
+    classified_correctly: int | bool = 1,
+    wrong_classification_reason: str = "",
     db_path: str | Path | None = None,
     chroma_path: str | Path | None = None,
     index_path: str | Path | None = None,
@@ -317,9 +325,10 @@ def store_feedback(
                 INSERT INTO feedback (
                     timestamp, name, roll_number, department, raw_text,
                     language, sentiment, aspect, urgency, theme, details,
+                    human_verified, classified_correctly, wrong_classification_reason,
                     embedding, engine
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     timestamp,
@@ -333,6 +342,9 @@ def store_feedback(
                     urgency,
                     theme,
                     details_str,
+                    1 if human_verified else 0,
+                    1 if classified_correctly else 0,
+                    str(wrong_classification_reason or "").strip(),
                     vec_blob,
                     resolved_engine,
                 ),
@@ -349,6 +361,9 @@ def store_feedback(
                 "urgency": urgency,
                 "theme": theme,
                 "timestamp": timestamp,
+                "human_verified": 1 if human_verified else 0,
+                "classified_correctly": 1 if classified_correctly else 0,
+                "wrong_classification_reason": str(wrong_classification_reason or "").strip(),
                 "engine": resolved_engine,
             }
             try:
@@ -419,26 +434,29 @@ def get_all_feedback(
     if limit is not None and (not isinstance(limit, int) or limit <= 0):
         raise ValueError("limit must be a positive integer when provided.")
 
+    cols = (
+        "id, timestamp, name, roll_number, department, raw_text, language, "
+        "sentiment, aspect, urgency, theme, details, human_verified, "
+        "classified_correctly, wrong_classification_reason, engine"
+    )
     with closing(init_relational_db(db_path=db_path)) as conn:
         cursor = conn.cursor()
         if limit is not None:
             rows = cursor.execute(
-                "SELECT id, timestamp, name, roll_number, department, raw_text, language, "
-                "sentiment, aspect, urgency, theme, details, human_verified, engine "
-                "FROM feedback ORDER BY id DESC LIMIT ?",
+                f"SELECT {cols} FROM feedback ORDER BY id DESC LIMIT ?",
                 (limit,),
             ).fetchall()
         else:
             rows = cursor.execute(
-                "SELECT id, timestamp, name, roll_number, department, raw_text, language, "
-                "sentiment, aspect, urgency, theme, details, human_verified, engine "
-                "FROM feedback ORDER BY id DESC"
+                f"SELECT {cols} FROM feedback ORDER BY id DESC"
             ).fetchall()
 
     results: list[dict[str, Any]] = []
     for row in rows:
         item = dict(row)
-        item["human_verified"] = bool(item["human_verified"])
+        item["human_verified"] = bool(item.get("human_verified", 0))
+        item["classified_correctly"] = bool(item.get("classified_correctly", 1))
+        item["wrong_classification_reason"] = str(item.get("wrong_classification_reason") or "")
         if "details" in item and isinstance(item["details"], str):
             try:
                 item["details_dict"] = json.loads(item["details"])
@@ -551,7 +569,8 @@ def search_feedback_faiss(
                 continue
             row = cursor.execute(
                 "SELECT id, timestamp, name, roll_number, department, raw_text, language, "
-                "sentiment, aspect, urgency, theme, details, human_verified, engine "
+                "sentiment, aspect, urgency, theme, details, human_verified, "
+                "classified_correctly, wrong_classification_reason, engine "
                 "FROM feedback WHERE id = ?",
                 (int(row_id),),
             ).fetchone()
@@ -576,6 +595,8 @@ def search_feedback_faiss(
                             "details": row["details"] if "details" in row_keys else "{}",
                             "timestamp": row["timestamp"],
                             "human_verified": bool(row["human_verified"]),
+                            "classified_correctly": bool(row["classified_correctly"]) if "classified_correctly" in row_keys else True,
+                            "wrong_classification_reason": str(row["wrong_classification_reason"]) if "wrong_classification_reason" in row_keys else "",
                             "engine": row["engine"] if "engine" in row_keys else "llm",
                         },
                     }
@@ -682,6 +703,8 @@ def mark_feedback_verified(
     sentiment: str | None = None,
     aspect: str | None = None,
     urgency: str | None = None,
+    classified_correctly: int | bool | None = None,
+    wrong_classification_reason: str | None = None,
 ) -> bool:
     """Update human verification status and optional corrected labels for a record."""
     if not isinstance(feedback_id, int) or feedback_id <= 0:
@@ -700,13 +723,19 @@ def mark_feedback_verified(
         new_aspect = aspect if aspect is not None else existing["aspect"]
         new_urgency = urgency if urgency is not None else existing["urgency"]
 
+        updates = ["human_verified = ?", "sentiment = ?", "aspect = ?", "urgency = ?"]
+        params = [1 if verified else 0, new_sentiment, new_aspect, new_urgency]
+        if classified_correctly is not None:
+            updates.append("classified_correctly = ?")
+            params.append(1 if classified_correctly else 0)
+        if wrong_classification_reason is not None:
+            updates.append("wrong_classification_reason = ?")
+            params.append(str(wrong_classification_reason))
+        params.append(feedback_id)
+
         cursor.execute(
-            """
-            UPDATE feedback
-            SET human_verified = ?, sentiment = ?, aspect = ?, urgency = ?
-            WHERE id = ?
-            """,
-            (1 if verified else 0, new_sentiment, new_aspect, new_urgency, feedback_id),
+            f"UPDATE feedback SET {', '.join(updates)} WHERE id = ?",
+            tuple(params),
         )
         conn.commit()
 
@@ -737,3 +766,117 @@ def mark_feedback_verified(
                 pass
 
     return True
+
+
+def predict_aspect_sentiment_knn(
+    query_embedding: Sequence[float],
+    *,
+    k: int = 5,
+    db_path: str | Path | None = None,
+    index_path: str | Path | None = None,
+) -> dict[str, Any] | None:
+    """Predict aspect and sentiment using k-NN majority voting over verified reference feedback.
+
+    This implements Option 1: cross-lingual semantic classification in a shared vector space,
+    completely eliminating tokenizer/script biases between English, Hindi, Tamil, Hinglish, and Tanglish.
+
+    Args:
+        query_embedding: Vector embedding of the input feedback query.
+        k: Number of nearest verified neighbors to consider.
+        db_path: Optional path to SQLite DB.
+        index_path: Optional path to FAISS index.
+
+    Returns:
+        Dict containing predicted 'aspect', 'sentiment', 'confidence', and 'neighbors',
+        or None if no verified reference records exist.
+    """
+    if not isinstance(k, int) or k <= 0:
+        raise ValueError("k must be a positive integer.")
+
+    query_vector = _to_float_vector(query_embedding, label="query_embedding")
+    q_arr = np.array(query_vector, dtype=np.float32).reshape(1, -1)
+    norm = np.linalg.norm(q_arr)
+    if norm > 0:
+        q_arr = q_arr / norm
+
+    faiss_idx = get_faiss_index(
+        db_path=db_path,
+        index_path=index_path,
+        dimension=len(query_vector),
+    )
+    if faiss_idx.ntotal == 0:
+        return None
+
+    # Filter to human-verified reference records
+    with closing(init_relational_db(db_path=db_path)) as conn:
+        cursor = conn.cursor()
+        candidate_rows = cursor.execute(
+            "SELECT id FROM feedback WHERE human_verified = 1 AND classified_correctly = 1"
+        ).fetchall()
+        candidate_ids = [int(r["id"]) for r in candidate_rows]
+
+    if not candidate_ids:
+        return None
+
+    sel = faiss.IDSelectorArray(candidate_ids)
+    params = faiss.SearchParameters(sel=sel)
+    search_k = min(k, len(candidate_ids), faiss_idx.ntotal)
+    distances, indices = faiss_idx.search(q_arr, search_k, params=params)
+
+    neighbors: list[dict[str, Any]] = []
+    aspect_votes: dict[str, float] = {}
+    sentiment_votes: dict[str, float] = {}
+
+    with closing(init_relational_db(db_path=db_path)) as conn:
+        cursor = conn.cursor()
+        for score, row_id in zip(distances[0], indices[0]):
+            if row_id == -1:
+                continue
+            row = cursor.execute(
+                "SELECT id, raw_text, language, aspect, sentiment, urgency FROM feedback WHERE id = ?",
+                (int(row_id),),
+            ).fetchone()
+            if row:
+                sim = float(max(0.0, min(1.0, score)))
+                asp = str(row["aspect"])
+                sent = str(row["sentiment"])
+                weight = max(sim, 0.01)
+                aspect_votes[asp] = aspect_votes.get(asp, 0.0) + weight
+                sentiment_votes[sent] = sentiment_votes.get(sent, 0.0) + weight
+                neighbors.append(
+                    {
+                        "id": int(row["id"]),
+                        "text": row["raw_text"],
+                        "language": row["language"],
+                        "aspect": asp,
+                        "sentiment": sent,
+                        "similarity": sim,
+                    }
+                )
+
+    if not neighbors:
+        return None
+
+    # If the nearest verified neighbor is a strong semantic match, it takes priority;
+    # otherwise, use cubic similarity-weighted voting across the k neighbors.
+    if neighbors[0]["similarity"] >= 0.65:
+        best_aspect = neighbors[0]["aspect"]
+        best_sentiment = neighbors[0]["sentiment"]
+    else:
+        for n in neighbors:
+            sim = n["similarity"]
+            weight = sim ** 3
+            aspect_votes[n["aspect"]] = aspect_votes.get(n["aspect"], 0.0) + weight
+            sentiment_votes[n["sentiment"]] = sentiment_votes.get(n["sentiment"], 0.0) + weight
+        best_aspect = max(aspect_votes, key=aspect_votes.get)
+        best_sentiment = max(sentiment_votes, key=sentiment_votes.get)
+
+    max_sim = neighbors[0]["similarity"]
+
+    return {
+        "aspect": best_aspect,
+        "sentiment": best_sentiment,
+        "confidence": max_sim,
+        "neighbors": neighbors,
+    }
+

@@ -68,6 +68,8 @@ def test_init_relational_db_creates_schema(tmp_path):
         "theme",
         "details",
         "human_verified",
+        "classified_correctly",
+        "wrong_classification_reason",
         "embedding",
         "engine",
     }
@@ -108,6 +110,8 @@ def test_init_relational_db_migrates_legacy_table_without_theme(tmp_path):
         migrated_conn.close()
 
     assert "theme" in cols
+    assert "classified_correctly" in cols
+    assert "wrong_classification_reason" in cols
     assert len(rows) == 1
     assert rows[0]["raw_text"] == "Old entry"
     assert rows[0]["theme"] is None
@@ -664,5 +668,124 @@ def test_search_feedback_faiss_polarity_and_token_ordering(tmp_path):
     languages = [r["metadata"]["language"] for r in bad_results]
     assert "he" in languages
     assert "en" in languages
+
+
+def test_classified_correctly_and_wrong_reason_storage_and_retrieval(tmp_path):
+    db_file = tmp_path / "test_classified.db"
+    index_file = tmp_path / "test_classified.index"
+
+    # Store a correctly classified feedback
+    row1 = store_feedback(
+        "Clean room and helpful warden",
+        "en",
+        {"sentiment": "Positive", "aspect": "Hostel", "urgency": "Low", "theme": "Good hostel stay"},
+        [1.0, 0.0, 0.0],
+        classified_correctly=1,
+        wrong_classification_reason="",
+        human_verified=1,
+        db_path=db_file,
+        index_path=index_file,
+    )
+
+    # Store a misclassified feedback
+    row2 = store_feedback(
+        "Washroom tap leaking badly",
+        "en",
+        {"sentiment": "Negative", "aspect": "Hostel", "urgency": "High", "theme": "Plumbing repair"},
+        [0.0, 1.0, 0.0],
+        classified_correctly=0,
+        wrong_classification_reason="Initially classified as Hostel, but user clarified it is Electrical & Plumbing.",
+        human_verified=0,
+        db_path=db_file,
+        index_path=index_file,
+    )
+
+    all_fb = get_all_feedback(db_path=db_file)
+    assert len(all_fb) == 2
+    r2_data = next(f for f in all_fb if f["id"] == row2)
+    assert r2_data["classified_correctly"] is False
+    assert "Electrical & Plumbing" in r2_data["wrong_classification_reason"]
+    assert r2_data["human_verified"] is False
+
+    r1_data = next(f for f in all_fb if f["id"] == row1)
+    assert r1_data["classified_correctly"] is True
+    assert r1_data["wrong_classification_reason"] == ""
+    assert r1_data["human_verified"] is True
+
+    # Mark r2 verified by admin with acknowledgment
+    mark_feedback_verified(
+        row2,
+        verified=True,
+        aspect="Electrical & Plumbing",
+        classified_correctly=1,
+        wrong_classification_reason="Admin verified and corrected aspect.",
+        db_path=db_file,
+    )
+    updated_fb = get_all_feedback(db_path=db_file)
+    r2_updated = next(f for f in updated_fb if f["id"] == row2)
+    assert r2_updated["human_verified"] is True
+    assert r2_updated["aspect"] == "Electrical & Plumbing"
+    assert r2_updated["classified_correctly"] is True
+
+
+def test_predict_aspect_sentiment_knn_empty_and_verified(tmp_path):
+    from src.db_manager import predict_aspect_sentiment_knn
+    db_file = tmp_path / "knn_test.db"
+    index_file = tmp_path / "knn_test.index"
+
+    # 1. On empty DB -> None
+    res_empty = predict_aspect_sentiment_knn([1.0, 0.0, 0.0], db_path=db_file, index_path=index_file)
+    assert res_empty is None
+
+    # 2. Add unverified records -> still None because only human_verified == 1 are used
+    store_feedback(
+        "Unverified query",
+        "en",
+        {"sentiment": "Positive", "aspect": "Food", "urgency": "Low", "theme": "Food"},
+        [1.0, 0.0, 0.0],
+        human_verified=0,
+        classified_correctly=1,
+        db_path=db_file,
+        index_path=index_file,
+    )
+    res_unverified = predict_aspect_sentiment_knn([1.0, 0.0, 0.0], db_path=db_file, index_path=index_file)
+    assert res_unverified is None
+
+    # 3. Add verified reference records
+    store_feedback(
+        "Verified Food Reference",
+        "en",
+        {"sentiment": "Negative", "aspect": "Food", "urgency": "High", "theme": "Bad mess food"},
+        [1.0, 0.0, 0.0],
+        human_verified=1,
+        classified_correctly=1,
+        db_path=db_file,
+        index_path=index_file,
+    )
+    store_feedback(
+        "Verified Wi-Fi Reference",
+        "en",
+        {"sentiment": "Negative", "aspect": "Internet & IT", "urgency": "High", "theme": "Down internet"},
+        [0.0, 1.0, 0.0],
+        human_verified=1,
+        classified_correctly=1,
+        db_path=db_file,
+        index_path=index_file,
+    )
+
+    # Query matching Food vector
+    pred_food = predict_aspect_sentiment_knn([0.95, 0.05, 0.0], db_path=db_file, index_path=index_file)
+    assert pred_food is not None
+    assert pred_food["aspect"] == "Food"
+    assert pred_food["sentiment"] == "Negative"
+    assert pred_food["confidence"] > 0.8
+    assert len(pred_food["neighbors"]) >= 1
+
+    # Query matching Internet vector
+    pred_it = predict_aspect_sentiment_knn([0.05, 0.95, 0.0], db_path=db_file, index_path=index_file)
+    assert pred_it is not None
+    assert pred_it["aspect"] == "Internet & IT"
+    assert pred_it["sentiment"] == "Negative"
+
 
 
