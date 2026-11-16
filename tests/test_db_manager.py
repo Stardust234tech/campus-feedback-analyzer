@@ -602,3 +602,67 @@ def test_store_feedback_recovers_from_chroma_dimension_mismatch(tmp_path):
     records = get_all_feedback(db_path=db_file)
     assert len(records) == 2
 
+
+def test_search_feedback_faiss_polarity_and_token_ordering(tmp_path):
+    from src.db_manager import search_feedback_faiss
+    db_file = tmp_path / "polarity_test.db"
+    index_file = tmp_path / "polarity_test.index"
+
+    # Token #1: Positive food feedback
+    store_feedback(
+        "Great fresh food in hostel mess",
+        "en",
+        {"sentiment": "Positive", "aspect": "Food", "urgency": "Low", "theme": "Praise fresh mess food"},
+        [1.0, 0.0, 0.0],
+        db_path=db_file,
+        index_path=index_file,
+    )
+    # Token #2: Negative food feedback in Hinglish
+    store_feedback(
+        "khana acha nhi hain",
+        "he",
+        {"sentiment": "Negative", "aspect": "Food", "urgency": "High", "theme": "Improve food quality"},
+        [0.98, 0.02, 0.0],
+        db_path=db_file,
+        index_path=index_file,
+    )
+    # Token #3: Negative food feedback in English
+    store_feedback(
+        "food is not good",
+        "en",
+        {"sentiment": "Negative", "aspect": "Food", "urgency": "High", "theme": "Address bad food"},
+        [0.97, 0.03, 0.0],
+        db_path=db_file,
+        index_path=index_file,
+    )
+
+    # 1. Search 'good food' -> Must return Token #1 (Positive), and NOT return negative tokens
+    good_results = search_feedback_faiss(
+        [1.0, 0.0, 0.0],
+        query_text="good food",
+        aspect="Food",
+        db_path=db_file,
+        index_path=index_file,
+    )
+    assert len(good_results) == 1
+    assert good_results[0]["id"] == 1
+    assert good_results[0]["metadata"]["sentiment"] == "Positive"
+
+    # 2. Search 'bad food' -> Must return both Hinglish and English negative reviews in order of token numbers (2, then 3)
+    bad_results = search_feedback_faiss(
+        [1.0, 0.0, 0.0],
+        query_text="bad food",
+        aspect="Food",
+        sort_by="token",
+        db_path=db_file,
+        index_path=index_file,
+    )
+    assert len(bad_results) == 2
+    token_ids = [r["id"] for r in bad_results]
+    assert token_ids == [2, 3]
+    # Ensure neither language is ignored: English and Hinglish both present
+    languages = [r["metadata"]["language"] for r in bad_results]
+    assert "he" in languages
+    assert "en" in languages
+
+

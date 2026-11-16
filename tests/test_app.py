@@ -225,40 +225,44 @@ def test_process_feedback_submission_jev_mode(monkeypatch):
     assert rows[0]["theme"] == "Improve mess food quality"
 
 
-def test_streamlit_app_dual_mode_buttons_and_jev_submit(monkeypatch):
-    mock_jev = lambda text, **kwargs: {
+def test_streamlit_app_interactive_student_workflow_with_department_and_dynamic_subjects(monkeypatch):
+    mock_res = {
         "sentiment": "Negative",
-        "aspect": "Food",
+        "aspect": "Faculty",
         "urgency": "High",
-        "theme": "Improve mess food quality",
-        "engine": "jev",
+        "theme": "Address rude faculty behavior",
+        "engine": "hybrid",
     }
-    monkeypatch.setattr("app.analyze_feedback_jev", mock_jev)
-    monkeypatch.setattr("src.jev_engine.analyze_feedback_jev", mock_jev)
+    monkeypatch.setattr("app.analyze_feedback_multimode", lambda text, **kwargs: mock_res)
+    monkeypatch.setattr("src.llm_engine.analyze_feedback_multimode", lambda text, **kwargs: mock_res)
     monkeypatch.setattr("app.get_embedding", lambda text: [0.2] * 384)
     monkeypatch.setattr("src.embedding_engine.get_embedding", lambda text: [0.2] * 384)
 
     at = AppTest.from_file(APP_PATH, default_timeout=30).run()
 
-    # Toggle to JEV mode via tab button
-    at.button(key="tab_mode_jev_btn").click().run()
+    # Input student details with Civil Engineering department
+    at.text_input(key="student_name_input").input("Ann")
+    at.text_input(key="student_roll_input").input("RA67890987")
+    at.selectbox(key="student_dept_input").select("Civil Engineering")
+    at.text_area(key="student_feedback_input").input("faculty is rude")
+
+    # Step 1: Click analyze query & generate questions
+    at.button(key="submit_feedback_btn").click().run()
     assert not at.exception
-    assert any("JEV Mode Active" in s.value for s in at.info)
+    assert any("Step 2: Confirm Aspect" in md.value for md in at.markdown)
 
-    # Input feedback and click Submit with JEV
-    at.text_area(key="student_feedback_input").input("sapadu romba mosam")
-    at.button(key="submit_jev_btn").click().run()
-
+    # Step 2: Confirm and submit final ticket
+    at.button(key="submit_final_ticket_btn").click().run()
     assert not at.exception
-    assert any("submitted successfully via **⚡ JEV Mode**" in s.value for s in at.success)
+    assert any("registered successfully" in s.value or "submitted successfully" in s.value for s in at.success)
 
-    # Verify admin table has the record with engine='jev'
+    # Verify admin table has the record with student details and department
     at2 = AppTest.from_file(APP_PATH, default_timeout=30).run()
     assert not at2.exception
     assert len(at2.dataframe) == 1
     df_displayed = at2.dataframe[0].value
-    assert "engine" in df_displayed.columns
-    assert df_displayed["engine"].iloc[0] == "jev"
+    assert "department" in df_displayed.columns
+    assert df_displayed["department"].iloc[0] == "Civil Engineering"
 
 
 def test_streamlit_app_evaluation_comparison_mode(monkeypatch):

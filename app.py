@@ -44,6 +44,7 @@ from src.jev_engine import (
 )
 from src.llm_engine import (
     ASPECTS,
+    CAMPUS_DEPARTMENTS,
     CAMPUS_HOSTELS,
     DEFAULT_OLLAMA_MODEL,
     OCCURRENCE_TIMEFRAME_OPTIONS,
@@ -257,65 +258,47 @@ def _render_sidebar() -> None:
     ollama_model = os.getenv("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL)
     embedding_model = os.getenv("EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL)
 
-    current_mode = st.session_state.get("analysis_mode", "llm")
-
     with st.sidebar:
         st.header("Analysis Engine")
-        st.caption("Switch between local LLM and JEV decision engines:")
+        st.success("🧠 **Unified Hybrid Engine Active**\n\nCooperative execution: Local Ollama LLM + JEV System One with automatic offline routing.")
 
-        mode_col1, mode_col2 = st.columns(2)
-        with mode_col1:
-            if st.button("🤖 LLM", key="sidebar_mode_llm_btn", use_container_width=True,
-                         type="primary" if current_mode == "llm" else "secondary"):
-                st.session_state["analysis_mode"] = "llm"
-                st.rerun()
-        with mode_col2:
-            if st.button("⚡ JEV", key="sidebar_mode_jev_btn", use_container_width=True,
-                         type="primary" if current_mode == "jev" else "secondary"):
-                st.session_state["analysis_mode"] = "jev"
-                st.rerun()
+        with st.expander("⚡ JEV / OpenCode Cloud Settings (Optional)", expanded=False):
+            env_key = os.getenv("JEV_API_KEY") or os.getenv("OPENCODE_API_KEY") or ""
+            if env_key:
+                st.success("API Key: Configured in `.env` (hidden for privacy)")
 
-        if current_mode == "jev":
-            st.info("⚡ **JEV Mode Active**\n\nFast typed decisions via OpenCode Zen System One.")
-            with st.expander("⚡ JEV / OpenCode Settings", expanded=False):
-                env_key = os.getenv("JEV_API_KEY") or os.getenv("OPENCODE_API_KEY") or ""
-                if env_key:
-                    st.success("API Key: Configured in `.env` (hidden for privacy)")
+            jev_key = st.text_input(
+                "Override API Key (Optional):",
+                value="",
+                type="password",
+                key="sidebar_jev_api_key_input",
+                placeholder="Leave blank to use key from .env",
+                help="Free-tier OpenCode / TypeSafe AI API key.",
+            )
+            if jev_key and jev_key.strip():
+                st.session_state["jev_api_key"] = jev_key.strip()
+            elif env_key:
+                st.session_state["jev_api_key"] = env_key.strip()
 
-                jev_key = st.text_input(
-                    "Override API Key (Optional):",
-                    value="",
-                    type="password",
-                    key="sidebar_jev_api_key_input",
-                    placeholder="Leave blank to use key from .env",
-                    help="Free-tier OpenCode / TypeSafe AI API key.",
+            endpoint_choice = st.selectbox(
+                "API Endpoint:",
+                options=[
+                    DEFAULT_OPENCODE_ENDPOINT,
+                    DEFAULT_JEV_ENDPOINT,
+                    "Custom",
+                ],
+                index=0,
+                key="sidebar_jev_endpoint_select",
+            )
+            if endpoint_choice == "Custom":
+                custom_endpoint = st.text_input(
+                    "Custom JEV URL:",
+                    value=st.session_state.get("jev_endpoint") or DEFAULT_OPENCODE_ENDPOINT,
+                    key="sidebar_custom_jev_endpoint",
                 )
-                if jev_key and jev_key.strip():
-                    st.session_state["jev_api_key"] = jev_key.strip()
-                elif env_key:
-                    st.session_state["jev_api_key"] = env_key.strip()
-
-                endpoint_choice = st.selectbox(
-                    "API Endpoint:",
-                    options=[
-                        DEFAULT_OPENCODE_ENDPOINT,
-                        DEFAULT_JEV_ENDPOINT,
-                        "Custom",
-                    ],
-                    index=0,
-                    key="sidebar_jev_endpoint_select",
-                )
-                if endpoint_choice == "Custom":
-                    custom_endpoint = st.text_input(
-                        "Custom JEV URL:",
-                        value=st.session_state.get("jev_endpoint") or DEFAULT_OPENCODE_ENDPOINT,
-                        key="sidebar_custom_jev_endpoint",
-                    )
-                    st.session_state["jev_endpoint"] = custom_endpoint
-                else:
-                    st.session_state["jev_endpoint"] = endpoint_choice
-        else:
-            st.success("🤖 **LLM Mode Active**\n\n100% local CPU inference via Ollama.")
+                st.session_state["jev_endpoint"] = custom_endpoint
+            else:
+                st.session_state["jev_endpoint"] = endpoint_choice
 
         st.divider()
         st.header("Stack Architecture")
@@ -335,31 +318,13 @@ def _render_sidebar() -> None:
 
 def _render_student_tab() -> None:
     """Render Student Ticket Intake form with 200-word limit and 5-6 question clarification workflow."""
-    current_mode = st.session_state.get("analysis_mode", "llm")
-
     st.subheader("🎓 Student Portal: Raise a Campus Ticket")
     st.write(
         "Enter your student details and describe your issue (up to 200 words). "
         "Our AI assistant will analyze the complaint and formulate 5 to 6 clarifying questions "
         "to ensure 100% accurate classification and fast resolution."
     )
-
-    mode_col1, mode_col2, mode_status = st.columns([1, 1, 2])
-    with mode_col1:
-        if st.button("🤖 LLM Mode", key="tab_mode_llm_btn", use_container_width=True,
-                     type="primary" if current_mode == "llm" else "secondary"):
-            st.session_state["analysis_mode"] = "llm"
-            st.rerun()
-    with mode_col2:
-        if st.button("⚡ JEV Mode", key="tab_mode_jev_btn", use_container_width=True,
-                     type="primary" if current_mode == "jev" else "secondary"):
-            st.session_state["analysis_mode"] = "jev"
-            st.rerun()
-    with mode_status:
-        if current_mode == "jev":
-            st.info("⚡ **JEV Mode Active** (OpenCode Zen System One)")
-        else:
-            st.success("🤖 **LLM Mode Active** (Local Ollama CPU)")
+    st.info("🧠 **AI Assist Engine Active**: Multilingual LLM + JEV System One (Automatic Offline & Cross-Lingual Routing)")
 
     # Step 1: Student Information
     st.markdown("#### 1️⃣ Student Details")
@@ -371,18 +336,7 @@ def _render_student_tab() -> None:
     with s_col3:
         student_dept = st.selectbox(
             "Department*",
-            options=[
-                "Computer Science & Engineering (CSE)",
-                "Electronics & Communication (ECE)",
-                "Electrical & Electronics (EEE)",
-                "Mechanical Engineering",
-                "Civil Engineering",
-                "Information Technology (IT)",
-                "Biotechnology",
-                "Management & Business (MBA/BBA)",
-                "Science & Humanities",
-                "Other Department",
-            ],
+            options=CAMPUS_DEPARTMENTS,
             key="student_dept_input",
         )
 
@@ -418,58 +372,6 @@ def _render_student_tab() -> None:
             st.session_state.pop("ticket_submitted", None)
             st.rerun()
 
-    col_q1, col_q2 = st.columns(2)
-    with col_q1:
-        submit_llm = st.button("🤖 Quick Submit (LLM)", key="submit_llm_btn", use_container_width=True)
-    with col_q2:
-        submit_jev = st.button("⚡ Quick Submit (JEV)", key="submit_jev_btn", use_container_width=True)
-
-    quick_mode: str | None = None
-    if submit_llm:
-        quick_mode = "llm"
-    elif submit_jev:
-        quick_mode = "jev"
-
-    if quick_mode:
-        if not user_text or not user_text.strip():
-            st.warning("Please enter some feedback text before submitting.")
-            return
-        res_name = student_name.strip() if student_name and student_name.strip() else "Student"
-        res_roll = student_roll.strip() if student_roll and student_roll.strip() else "N/A"
-        with st.spinner("Submitting ticket directly..."):
-            try:
-                api_key = st.session_state.get("jev_api_key") or os.getenv("JEV_API_KEY") or os.getenv("OPENCODE_API_KEY")
-                endpoint = st.session_state.get("jev_endpoint") or os.getenv("JEV_ENDPOINT") or DEFAULT_OPENCODE_ENDPOINT
-                row_id, lang, ai_results = process_feedback_submission(
-                    user_text.strip(),
-                    name=res_name,
-                    roll_number=res_roll,
-                    department=student_dept,
-                    mode=quick_mode,
-                    api_key=api_key,
-                    endpoint=endpoint,
-                )
-                engine_label = "⚡ JEV Mode" if quick_mode == "jev" else "🤖 LLM Mode"
-                st.success(f"Feedback #{row_id} submitted successfully via **{engine_label}**! (Detected language: `{lang}`)")
-                c1, c2, c3, c4 = st.columns(4)
-                c1.metric("Sentiment", ai_results.get("sentiment", "N/A"))
-                c2.metric("Aspect", ai_results.get("aspect", "N/A"))
-                c3.metric("Urgency", ai_results.get("urgency", "N/A"))
-                c4.metric("Engine", engine_label)
-                st.info(f"**Actionable Theme:** {ai_results.get('theme', '')}")
-                return
-            except Exception as exc:
-                st.error(f"Submission failed: {exc}")
-                if quick_mode == "jev":
-                    st.warning(
-                        "⚡ **JEV Mode requires an active internet connection and reachable cloud endpoint**.\n\n"
-                        "Click below to switch to **🤖 LLM Mode (Local Ollama)** to submit using 100% offline local inference."
-                    )
-                    if st.button("🤖 Switch to Local LLM Mode", key="fallback_quick_llm_btn"):
-                        st.session_state["analysis_mode"] = "llm"
-                        st.rerun()
-                return
-
     if analyze_clicked:
         if not user_text.strip():
             st.warning("Please enter some feedback text before submitting.")
@@ -484,20 +386,12 @@ def _render_student_tab() -> None:
                 endpoint = st.session_state.get("jev_endpoint") or os.getenv("JEV_ENDPOINT") or DEFAULT_OPENCODE_ENDPOINT
                 ai_results = analyze_feedback_multimode(
                     user_text.strip(),
-                    mode=current_mode,
+                    mode="hybrid",
                     api_key=api_key,
                     endpoint=endpoint,
                 )
                 if "error" in ai_results:
                     st.error(f"Analysis failed: {ai_results['error']}")
-                    if current_mode == "jev":
-                        st.warning(
-                            "⚡ **JEV Mode requires an active internet connection and reachable cloud endpoint** (`opencode.ai`).\n\n"
-                            "Click below to switch to **🤖 LLM Mode (Local Ollama)** to run 100% offline without internet or external API calls."
-                        )
-                        if st.button("🤖 Switch to Local LLM Mode & Proceed", key="fallback_step1_llm_btn", type="primary"):
-                            st.session_state["analysis_mode"] = "llm"
-                            st.rerun()
                     return
 
                 st.session_state["ticket_draft"] = {
@@ -507,7 +401,7 @@ def _render_student_tab() -> None:
                     "raw_text": user_text.strip(),
                     "analysis": ai_results,
                     "predicted_aspect": ai_results.get("aspect", "Infrastructure"),
-                    "mode": current_mode,
+                    "mode": "hybrid",
                 }
                 st.session_state.pop("ticket_submitted", None)
                 st.rerun()
@@ -515,7 +409,7 @@ def _render_student_tab() -> None:
                 st.error(f"Analysis error: {exc}")
                 return
 
-    # Step 3: Interactive Clarification Questions Form
+    # Step 2: Interactive Clarification Questions Form
     draft = st.session_state.get("ticket_draft")
     if draft:
         st.divider()
@@ -537,7 +431,8 @@ def _render_student_tab() -> None:
                 help="Crucial question: establishing the exact aspect ensures 100% accurate search and department routing.",
             )
 
-            followup_questions = get_aspect_followup_questions(confirmed_aspect)
+            student_department = draft.get("department")
+            followup_questions = get_aspect_followup_questions(confirmed_aspect, department=student_department)
             st.markdown(f"**Specific details for `{confirmed_aspect}`:**")
 
             answers: dict[str, Any] = {}
@@ -599,7 +494,7 @@ def _render_student_tab() -> None:
 
 
 def _render_single_eval_report(report: dict[str, Any]) -> None:
-    """Render metrics, language disparity alert, and charts for a single engine evaluation."""
+    """Render metrics, language disparity alert, F1 score table, and charts for a single engine evaluation."""
     sent_m = report["sentiment"]
     asp_m = report["aspect"]
     m1, m2, m3, m4 = st.columns(4)
@@ -612,13 +507,38 @@ def _render_single_eval_report(report: dict[str, Any]) -> None:
     if sent_m["max_language_gap"] > 0.15 or asp_m["max_language_gap"] > 0.15:
         st.warning(
             f"Cross-language performance gap detected — lowest Sentiment F1 on "
-            f"`{sent_m['worst_language']}` ({sent_m['language_breakdown'][sent_m['worst_language']]:.2f}) "
-            f"vs `{sent_m['best_language']}` ({sent_m['language_breakdown'][sent_m['best_language']]:.2f})."
+            f"`{sent_m['worst_language']}` ({sent_m['language_breakdown'].get(sent_m['worst_language'], 0.0):.2f}) "
+            f"vs `{sent_m['best_language']}` ({sent_m['language_breakdown'].get(sent_m['best_language'], 0.0):.2f})."
         )
     else:
         st.success("Balanced performance across evaluated languages (language gap <= 0.15).")
 
-    st.markdown("**Per-Language Macro F1**")
+    lang_display_names = {
+        "en": "English (en)",
+        "hi": "Hindi (hi - Devanagari script)",
+        "ta": "Tamil (ta - Tamil script)",
+        "he": "Hinglish (he - Romanized Hindi)",
+        "te": "Tanglish (te - Romanized Tamil)",
+    }
+    all_eval_langs = sorted(list(set(sent_m.get("language_breakdown", {}).keys()).union(asp_m.get("language_breakdown", {}).keys())))
+    lang_rows = []
+    for l_code in all_eval_langs:
+        s_val = float(sent_m.get("language_breakdown", {}).get(l_code, 0.0))
+        a_val = float(asp_m.get("language_breakdown", {}).get(l_code, 0.0))
+        lang_rows.append({
+            "Language / Script": lang_display_names.get(l_code, f"`{l_code}`"),
+            "Aspect F1": f"{a_val:.2f}",
+            "Sentiment F1": f"{s_val:.2f}",
+            "Composite F1": f"{(a_val + s_val) / 2:.2f}",
+            "Processing Note": "Native Dravidian script tokenization" if l_code == "ta" else ("Devanagari Indic script tokenization" if l_code == "hi" else ("Colloquial Romanized dialect" if l_code in ("he", "te") else "Standard English syntax")),
+        })
+
+    if lang_rows:
+        st.markdown("#### 🌐 Cross-Language Performance & F1 Score Breakdown")
+        st.caption("Demonstrating how the model processes each language and dialect format differently:")
+        st.dataframe(pd.DataFrame(lang_rows), use_container_width=True, hide_index=True)
+
+    st.markdown("**Per-Language Macro F1 Visualization**")
     bias_df = pd.DataFrame(
         {
             "Sentiment F1": sent_m["language_breakdown"],
@@ -749,10 +669,10 @@ def _render_admin_tab() -> None:
     # 2. Cross-Language Semantic Search (Powered by FAISS)
     st.markdown("### Cross-Language Semantic Search")
     st.caption("Powered by FAISS Vector Index & Multilingual Embeddings")
-    search_col1, search_col2, search_col3 = st.columns([3, 1, 1])
+    search_col1, search_col2, search_col3 = st.columns([2, 1, 1])
     search_query = search_col1.text_input(
         "Search in any language (English, Hindi, Tamil, Hinglish, Tanglish):",
-        placeholder="e.g., hostel internet issue / sapadu nalla ille / khana acha nhi",
+        placeholder="e.g., good food / bad food / sapadu nalla ille / khana acha nhi",
         key="semantic_search_query",
     )
     aspect_filter = search_col2.selectbox(
@@ -760,13 +680,11 @@ def _render_admin_tab() -> None:
         options=("All", *ASPECTS),
         key="semantic_aspect_filter",
     )
-    top_k = search_col3.number_input(
-        "Results",
-        min_value=1,
-        max_value=20,
-        value=5,
-        step=1,
-        key="semantic_top_k",
+    sentiment_filter = search_col3.selectbox(
+        "Sentiment Filter",
+        options=("All", "Positive", "Negative", "Neutral"),
+        key="semantic_sentiment_filter",
+        help="Filter by sentiment or leave as 'All' for automatic polarity matching.",
     )
 
     if st.button("Search", key="semantic_search_btn"):
@@ -776,15 +694,19 @@ def _render_admin_tab() -> None:
             with st.spinner("Searching FAISS vector index across languages..."):
                 query_vec = get_embedding(search_query.strip())
                 target_aspect = None if aspect_filter == "All" else aspect_filter
+                target_sentiment = None if sentiment_filter == "All" else sentiment_filter
                 matches = search_feedback_faiss(
                     query_vec,
-                    n_results=int(top_k),
+                    n_results=20,
                     aspect=target_aspect,
+                    sentiment=target_sentiment,
+                    query_text=search_query.strip(),
+                    sort_by="token",
                 )
             if not matches:
                 st.info("No matching feedback found in the vector database.")
             else:
-                st.write(f"Found **{len(matches)}** matching records:")
+                st.write(f"Found **{len(matches)}** matching records (in order of token numbers):")
                 for match in matches:
                     meta = match.get("metadata", {})
                     similarity = match.get("similarity")
@@ -795,7 +717,8 @@ def _render_admin_tab() -> None:
                     name_info = f" | Student: **{meta.get('name')}** ({meta.get('roll_number')})" if meta.get("name") else ""
                     dept_info = f" | Dept: `{meta.get('department')}`" if meta.get("department") else ""
                     st.markdown(
-                        f"**Ticket #{match['id']}** (Match: `{sim_pct}` | "
+                        f"**Ticket / Token #{match['id']}** (Match: `{sim_pct}` | "
+                        f"Language: `{meta.get('language')}` | "
                         f"Engine: `{engine_badge}`{name_info}{dept_info} | "
                         f"Aspect: `{meta.get('aspect', 'N/A')}` | "
                         f"Sentiment: `{meta.get('sentiment', 'N/A')}` | "

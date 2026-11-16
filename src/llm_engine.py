@@ -137,11 +137,132 @@ OCCURRENCE_TIMEFRAME_OPTIONS: list[str] = [
 ]
 
 
+CAMPUS_DEPARTMENTS: list[str] = [
+    "Computer Science & Engineering (CSE)",
+    "Information Technology (IT)",
+    "Electronics & Communication (ECE)",
+    "Electrical & Electronics (EEE)",
+    "Mechanical Engineering",
+    "Civil Engineering",
+    "Biotechnology",
+    "Management & Business (MBA/BBA)",
+    "Science & Humanities",
+]
+
+
+DEPARTMENT_SUBJECTS: dict[str, list[str]] = {
+    "Computer Science & Engineering (CSE)": [
+        "Data Structures & Algorithms",
+        "Operating Systems",
+        "Database Management Systems (DBMS)",
+        "Machine Learning & Artificial Intelligence",
+        "Computer Networks",
+        "Software Engineering",
+        "Theory of Computation",
+        "Compiler Design",
+        "Object Oriented Programming (Java/C++)",
+        "Web Technologies & Full Stack Development",
+        "Other CSE Elective",
+    ],
+    "Information Technology (IT)": [
+        "Information Security & Cryptography",
+        "Cloud Computing Architecture",
+        "Mobile Application Development",
+        "Data Warehousing & Data Mining",
+        "Software Testing & Quality Assurance",
+        "Web Services & API Design",
+        "Internet of Things (IoT)",
+        "Other IT Elective",
+    ],
+    "Electronics & Communication (ECE)": [
+        "Digital Electronics & Logic Design",
+        "Signals & Systems",
+        "Microprocessors & Microcontrollers",
+        "Analog Electronic Circuits",
+        "Digital Communication Systems",
+        "VLSI Design & Embedded Systems",
+        "Electromagnetic Fields & Waves",
+        "Other ECE Elective",
+    ],
+    "Electrical & Electronics (EEE)": [
+        "Electrical Machines (AC & DC)",
+        "Power Systems Analysis & Protection",
+        "Control Systems Engineering",
+        "Power Electronics & Drives",
+        "Electric Circuit Theory",
+        "Renewable Energy & Smart Grids",
+        "High Voltage Engineering",
+        "Other EEE Elective",
+    ],
+    "Mechanical Engineering": [
+        "Thermodynamics & Heat Transfer",
+        "Fluid Mechanics & Machinery",
+        "Kinematics & Dynamics of Machinery",
+        "Manufacturing Technology & Metallurgy",
+        "Mechanics of Materials / Strength of Materials",
+        "CAD/CAM & Industrial Automation",
+        "Automobile & IC Engines",
+        "Other Mechanical Elective",
+    ],
+    "Civil Engineering": [
+        "Concrete Technology & Cement Chemistry",
+        "Structural Analysis & Design",
+        "Geotechnical & Soil Mechanics",
+        "Fluid Mechanics & Hydraulics",
+        "Surveying & Geomatics Engineering",
+        "Transportation & Highway Engineering",
+        "Environmental Engineering & Waste Management",
+        "Other Civil Elective",
+    ],
+    "Biotechnology": [
+        "Microbiology & Industrial Fermentation",
+        "Biochemistry & Biophysics",
+        "Cell & Molecular Biology",
+        "Genetic Engineering & Recombinant DNA",
+        "Bioprocess Engineering",
+        "Immunology & Medical Biotechnology",
+        "Bioinformatics & Computational Biology",
+        "Other Biotech Elective",
+    ],
+    "Management & Business (MBA/BBA)": [
+        "Financial Accounting & Managerial Finance",
+        "Marketing Management",
+        "Human Resource Management (HRM)",
+        "Organizational Behavior",
+        "Business Law & Ethics",
+        "Operations & Supply Chain Management",
+        "Strategic Management",
+        "Other Management Elective",
+    ],
+    "Science & Humanities": [
+        "Engineering Mathematics I & II",
+        "Engineering Physics",
+        "Engineering Chemistry",
+        "Professional Communication & Technical English",
+        "Environmental Studies",
+        "Other Basic Science Elective",
+    ],
+}
+
+
+ALL_CAMPUS_SUBJECTS: list[str] = sorted(
+    list({subj for subjs in DEPARTMENT_SUBJECTS.values() for subj in subjs})
+)
+
+
+def get_subjects_for_department(department: str | None) -> list[str]:
+    """Retrieve subjects tailored to the department, or all subjects if unspecified."""
+    if not department:
+        return ALL_CAMPUS_SUBJECTS
+    dept_clean = str(department).strip()
+    return DEPARTMENT_SUBJECTS.get(dept_clean, ALL_CAMPUS_SUBJECTS)
+
+
 ASPECT_FOLLOWUP_QUESTIONS: dict[str, list[dict[str, Any]]] = {
     "Faculty": [
         {"key": "faculty_name", "label": "Faculty Name", "type": "text", "placeholder": "e.g. Dr. Ramesh Kumar"},
-        {"key": "faculty_dept", "label": "Faculty Department", "type": "text", "placeholder": "e.g. Computer Science & Engineering"},
-        {"key": "subject_name", "label": "Course / Subject Name", "type": "text", "placeholder": "e.g. Data Structures & Algorithms"},
+        {"key": "faculty_dept", "label": "Faculty Department", "type": "select", "options": CAMPUS_DEPARTMENTS},
+        {"key": "subject_name", "label": "Course / Subject Name", "type": "select", "options": ALL_CAMPUS_SUBJECTS},
         {"key": "timeframe", "label": "How long or often has this occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
         {"key": "grievance_nature", "label": "Specific Nature of Issue", "type": "select", "options": ["Rude / unprofessional behavior", "Teaching clarity / pace issue", "Attendance discrepancy", "Biased / delayed grading", "Other"]},
     ],
@@ -174,8 +295,8 @@ ASPECT_FOLLOWUP_QUESTIONS: dict[str, list[dict[str, Any]]] = {
         {"key": "timeframe", "label": "How long or often has this fault occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
     ],
     "Academics": [
-        {"key": "degree_sem", "label": "Degree & Semester", "type": "text", "placeholder": "e.g. B.Tech CSE 5th Semester"},
-        {"key": "course_affected", "label": "Affected Subject or Course Code", "type": "text", "placeholder": "e.g. CS301 Database Systems"},
+        {"key": "degree_sem", "label": "Degree & Semester", "type": "text", "placeholder": "e.g. B.Tech 5th Semester"},
+        {"key": "course_affected", "label": "Affected Subject or Course Code", "type": "select", "options": ALL_CAMPUS_SUBJECTS},
         {"key": "academic_issue", "label": "Category of Academic Grievance", "type": "select", "options": ["Timetable clash", "Syllabus not completed on time", "Attendance tracking discrepancy", "Exam scheduling clash", "Lab session shortage"]},
         {"key": "timeframe", "label": "How long or often has this occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
         {"key": "rep_informed", "label": "Has Class Representative / HOD been informed?", "type": "select", "options": ["No", "Yes - In discussion", "Yes - Unresolved"]},
@@ -211,10 +332,29 @@ ASPECT_FOLLOWUP_QUESTIONS: dict[str, list[dict[str, Any]]] = {
 }
 
 
-def get_aspect_followup_questions(aspect: str) -> list[dict[str, Any]]:
-    """Retrieve 5 structured follow-up questions tailored to the confirmed aspect."""
+def get_aspect_followup_questions(
+    aspect: str,
+    department: str | None = None,
+) -> list[dict[str, Any]]:
+    """Retrieve 5 structured follow-up questions tailored to the confirmed aspect and department."""
     cleaned = _ASPECT_LOOKUP.get(str(aspect).strip().lower(), "Infrastructure")
-    return ASPECT_FOLLOWUP_QUESTIONS.get(cleaned, ASPECT_FOLLOWUP_QUESTIONS["Infrastructure"])
+    base_qs = ASPECT_FOLLOWUP_QUESTIONS.get(cleaned, ASPECT_FOLLOWUP_QUESTIONS["Infrastructure"])
+
+    dept_subjects = get_subjects_for_department(department) if department else None
+
+    tailored_qs: list[dict[str, Any]] = []
+    for q in base_qs:
+        q_copy = dict(q)
+        # Dynamically tailor subject options based on the student's department
+        if q_copy.get("key") in ("subject_name", "course_affected") and dept_subjects:
+            q_copy["options"] = dept_subjects
+        if q_copy.get("key") == "faculty_dept" and department and department in CAMPUS_DEPARTMENTS:
+            # Place student's own department first in dropdown for convenience
+            other_depts = [d for d in CAMPUS_DEPARTMENTS if d != department]
+            q_copy["options"] = [department, *other_depts]
+        tailored_qs.append(q_copy)
+
+    return tailored_qs
 
 
 class FeedbackAnalysis(BaseModel):
@@ -370,14 +510,56 @@ def analyze_feedback(
 def analyze_feedback_multimode(
     feedback_text: str,
     *,
-    mode: str = "llm",
+    mode: str = "hybrid",
     **kwargs: Any,
 ) -> dict[str, Any]:
-    """Analyze student feedback using either local LLM mode ('llm') or JEV mode ('jev')."""
+    """Analyze student feedback using unified hybrid AI engine (LLM + JEV).
+
+    Features automated cooperative routing:
+    - Indic scripts (Tamil, Devanagari Hindi) and code-mixed Tanglish/Hinglish are
+      processed via local Ollama for prompt-guided dialect understanding.
+    - Standard English attempts fast typed JEV System One first if configured.
+    - If JEV is offline, misconfigured, or returns a network error, it automatically
+      falls back to local Ollama with zero interruption to the user.
+    """
     clean_mode = str(mode).strip().lower()
+
     if clean_mode == "jev":
         from src.jev_engine import analyze_feedback_jev
-        return analyze_feedback_jev(feedback_text, **kwargs)
+        jev_res = analyze_feedback_jev(feedback_text, **kwargs)
+        if "error" not in jev_res:
+            return jev_res
+        # If JEV fails with a connection or host error, fall back seamlessly to LLM
+        err_msg = str(jev_res.get("error", ""))
+        if "getaddrinfo" in err_msg or "Connect" in err_msg or "11001" in err_msg or "404" in err_msg:
+            llm_kwargs = {k: v for k, v in kwargs.items() if k not in ("api_key", "endpoint")}
+            fb_res = analyze_feedback(feedback_text, **llm_kwargs)
+            if isinstance(fb_res, dict) and "error" not in fb_res:
+                fb_res["engine"] = "llm"
+                return fb_res
+        return jev_res
+
+    if clean_mode in ("auto", "hybrid"):
+        text_lower = feedback_text.lower()
+        has_indic_or_codemix = (
+            any("\u0900" <= c <= "\u097f" or "\u0b80" <= c <= "\u0bff" for c in feedback_text)
+            or any(
+                w in text_lower
+                for w in (
+                    "odanju", "odanjuduchu", "sapadu", "nalla", "ille", "thanni",
+                    "khana", "acha", "nhi", "bijli", "paani", "tut", "toot"
+                )
+            )
+        )
+        if not has_indic_or_codemix:
+            try:
+                from src.jev_engine import analyze_feedback_jev
+                jev_res = analyze_feedback_jev(feedback_text, **kwargs)
+                if "error" not in jev_res:
+                    return jev_res
+            except Exception:
+                pass
+
     llm_kwargs = {k: v for k, v in kwargs.items() if k not in ("api_key", "endpoint")}
     result = analyze_feedback(feedback_text, **llm_kwargs)
     if isinstance(result, dict) and "error" not in result:

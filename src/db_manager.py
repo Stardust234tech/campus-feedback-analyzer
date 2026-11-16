@@ -453,24 +453,36 @@ def get_all_feedback(
 def search_feedback_faiss(
     query_embedding: Sequence[float],
     *,
-    n_results: int = 5,
+    n_results: int = 15,
     aspect: str | None = None,
+    sentiment: str | None = None,
+    query_text: str | None = None,
+    sort_by: str = "similarity",
     db_path: str | Path | None = None,
     index_path: str | Path | None = None,
 ) -> list[dict[str, Any]]:
-    """Perform multilingual vector search using FAISS with optional aspect filtering.
+    """Search FAISS index for semantically similar feedback vectors with polarity awareness.
+
+    Supports dual filtering:
+    - Aspect filter (Food, Hostel, Academics, etc.)
+    - Sentiment filter (Positive, Negative, Neutral)
+    - Automatic query polarity detection: Ensures 'good food' retrieves positive feedback,
+      while 'bad food' retrieves negative complaints across all languages without discrimination.
+    - Equality across languages: Evaluates English, Hindi, Tamil, Hinglish, and Tanglish
+      equally on the shared multilingual vector manifold, returned in order of token number.
 
     Args:
-        query_embedding: Dense embedding vector for the search query (any language).
-        n_results: Maximum number of top matching feedback records to retrieve.
-        aspect: Optional campus aspect to filter by (e.g. 'Food', 'Hostel', 'Infrastructure',
-            'Academics', 'Admin', or 'All'/None for unfiltered search).
-        db_path: Optional SQLite database file path.
-        index_path: Optional persistent FAISS index file path.
+        query_embedding: Float vector of the search query.
+        n_results: Maximum records to return.
+        aspect: Optional aspect filter string.
+        sentiment: Optional sentiment filter ('Positive', 'Negative', 'Neutral', or 'All').
+        query_text: Optional raw text of the query for automatic sentiment polarity detection.
+        sort_by: Sort strategy: 'token' (order by Ticket/Token ID) or 'similarity'.
+        db_path: Path to SQLite DB.
+        index_path: Path to FAISS index file.
 
     Returns:
-        List of matching record dictionaries with 'id', 'text', 'similarity', 'distance',
-        and 'metadata' containing sentiment, aspect, urgency, theme, language, etc.
+        List of matching record dictionaries.
     """
     if not isinstance(n_results, int) or n_results <= 0:
         raise ValueError("n_results must be a positive integer.")
@@ -489,14 +501,38 @@ def search_feedback_faiss(
     if faiss_idx.ntotal == 0:
         return []
 
-    params = None
+    # Detect polarity if sentiment is not explicitly constrained
+    effective_sentiment = sentiment.strip() if sentiment and sentiment.strip().lower() != "all" else None
+    if not effective_sentiment and query_text and query_text.strip():
+        q_low = query_text.strip().lower()
+        pos_markers = ("good", "great", "excellent", "super", "tasty", "nalla", "acha", "achha", "badhiya", "best", "clean", "fresh", "helpful")
+        neg_markers = ("bad", "worst", "not good", "poor", "stale", "dirty", "slow", "broken", "odanju", "odanjuduchu", "nhi", "nahi", "ille", "illa", "mosam", "kharab", "bekar", "rude", "problem", "fault")
+        has_pos = any(w in q_low for w in pos_markers)
+        has_neg = any(w in q_low for w in neg_markers)
+        if has_pos and not has_neg:
+            effective_sentiment = "Positive"
+        elif has_neg:
+            effective_sentiment = "Negative"
+
+    candidate_conditions: list[str] = []
+    candidate_params: list[Any] = []
+
     if aspect and aspect.strip() and aspect.strip().lower() != "all":
-        target_aspect = aspect.strip()
+        candidate_conditions.append("aspect = ? COLLATE NOCASE")
+        candidate_params.append(aspect.strip())
+
+    if effective_sentiment:
+        candidate_conditions.append("sentiment = ? COLLATE NOCASE")
+        candidate_params.append(effective_sentiment)
+
+    params = None
+    if candidate_conditions:
+        where_clause = " AND ".join(candidate_conditions)
         with closing(init_relational_db(db_path=db_path)) as conn:
             cursor = conn.cursor()
             candidate_rows = cursor.execute(
-                "SELECT id FROM feedback WHERE aspect = ? COLLATE NOCASE",
-                (target_aspect,),
+                f"SELECT id FROM feedback WHERE {where_clause}",
+                tuple(candidate_params),
             ).fetchall()
             candidate_ids = [int(r["id"]) for r in candidate_rows]
             if not candidate_ids:
@@ -545,6 +581,11 @@ def search_feedback_faiss(
                     }
                 )
 
+    if sort_by == "token":
+        results.sort(key=lambda r: r["id"])
+    else:
+        results.sort(key=lambda r: (-r["similarity"], r["id"]))
+
     return results
 
 
@@ -566,10 +607,12 @@ def search_similar_feedback(
     """
     if engine.lower() == "faiss":
         target_aspect = where.get("aspect") if where and isinstance(where, dict) else None
+        target_sentiment = where.get("sentiment") if where and isinstance(where, dict) else None
         return search_feedback_faiss(
             query_embedding,
             n_results=n_results,
             aspect=target_aspect,
+            sentiment=target_sentiment,
             db_path=db_path,
             index_path=index_path,
         )

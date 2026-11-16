@@ -304,3 +304,36 @@ def test_occurrence_timeframe_options_in_all_aspects():
         assert timeframe_q[0]["type"] == "select"
 
 
+def test_campus_departments_and_tailored_subjects():
+    from src.llm_engine import (
+        CAMPUS_DEPARTMENTS,
+        DEPARTMENT_SUBJECTS,
+        get_subjects_for_department,
+    )
+    assert len(CAMPUS_DEPARTMENTS) == 9
+    assert "Computer Science & Engineering (CSE)" in CAMPUS_DEPARTMENTS
+    assert "Civil Engineering" in CAMPUS_DEPARTMENTS
+
+    # Verify Civil Engineering subjects do not include AI/ML and include Concrete Technology
+    civil_subjects = get_subjects_for_department("Civil Engineering")
+    assert "Concrete Technology & Cement Chemistry" in civil_subjects
+    assert "Machine Learning & Artificial Intelligence" not in civil_subjects
+
+    # Verify CSE subjects do not include Concrete Technology and include Data Structures
+    cse_subjects = get_subjects_for_department("Computer Science & Engineering (CSE)")
+    assert "Data Structures & Algorithms" in cse_subjects
+    assert "Concrete Technology & Cement Chemistry" not in cse_subjects
+
+    # Verify get_aspect_followup_questions injects department-specific subjects for Faculty & Academics
+    civil_faculty_qs = get_aspect_followup_questions("Faculty", department="Civil Engineering")
+    subj_q = [q for q in civil_faculty_qs if q["key"] == "subject_name"][0]
+    assert "Concrete Technology & Cement Chemistry" in subj_q["options"]
+    assert "Machine Learning & Artificial Intelligence" not in subj_q["options"]
+
+    cse_acad_qs = get_aspect_followup_questions("Academics", department="Computer Science & Engineering (CSE)")
+    course_q = [q for q in cse_acad_qs if q["key"] == "course_affected"][0]
+    assert "Data Structures & Algorithms" in course_q["options"]
+    assert "Concrete Technology & Cement Chemistry" not in course_q["options"]
+
+
+
