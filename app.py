@@ -551,6 +551,23 @@ def _render_single_eval_report(report: dict[str, Any]) -> None:
         with st.expander("Aspect Per-Class F1 Breakdown"):
             st.json(asp_m["class_breakdown"])
 
+    misc = report.get("misclassifications", [])
+    if misc:
+        with st.expander(f"🔍 Error Analysis: Misclassifications ({len(misc)} sample{'s' if len(misc) != 1 else ''})", expanded=False):
+            st.caption("Detailed view of benchmark instances where model predictions deviated from human ground truth:")
+            st.dataframe(pd.DataFrame(misc), use_container_width=True, hide_index=True)
+
+    with st.expander("📖 Responsible-Use Guide & Fairness Protocol", expanded=False):
+        st.markdown(
+            """
+            **Ethical AI & Compliance Guidelines for Campus Administrators:**
+            - **Human-in-the-Loop Requirement**: Never base disciplinary, grading, or resource-allocation actions solely on automated classifications.
+            - **Language Parity Threshold**: If the performance gap between any two languages exceeds **15% (0.15)**, administrators must prioritize human review for tickets from the lower-scoring language to prevent linguistic bias.
+            - **Privacy First**: Raw queries are processed locally without third-party data tracking. Retain student identities only when strictly necessary for grievance redressal.
+            - **Toxicity & Grievance Context**: Intense or frustrated student wording (e.g. *worst*, *kharab*, *kevalam*, *slow*) represents emotional grievance rather than toxic abuse; verify context before moderation.
+            """
+        )
+
 
 def _render_admin_tab() -> None:
     """Render Admin Dashboard visualizations, semantic search, verification, and bias metrics."""
@@ -815,18 +832,12 @@ def _render_admin_tab() -> None:
                     st.session_state["last_eval_report"] = report
                     st.session_state["eval_mode"] = "single"
                 else:
-                    if not include_db:
-                        try:
-                            report = evaluate_csv(DEFAULT_TEST_DATASET_PATH, limit=int(sample_limit))
-                        except TypeError:
-                            report = evaluate_csv(DEFAULT_TEST_DATASET_PATH)
-                    else:
-                        report = evaluate_engine(
-                            combined_dataset,
-                            engine="llm",
-                            use_cache=use_cache,
-                            limit=int(sample_limit),
-                        )
+                    report = evaluate_engine(
+                        combined_dataset,
+                        engine="llm",
+                        use_cache=use_cache,
+                        limit=int(sample_limit),
+                    )
                     st.session_state["last_eval_report"] = report
                     st.session_state["eval_mode"] = "single"
             except Exception as exc:

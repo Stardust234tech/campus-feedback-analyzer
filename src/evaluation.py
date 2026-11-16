@@ -249,9 +249,28 @@ def evaluate_predictions(
         item.get("aspect") if isinstance(item, dict) else None for item in pred_list
     ]
 
+    misclassifications: list[dict[str, Any]] = []
+    for i, (_, row) in enumerate(ground_truth.iterrows()):
+        p_asp = _clean_label(pred_aspects[i]) if i < len(pred_aspects) else "Unknown"
+        p_sent = _clean_label(pred_sentiments[i]) if i < len(pred_sentiments) else "Unknown"
+        t_asp = _clean_label(row.get("aspect"))
+        t_sent = _clean_label(row.get("sentiment"))
+        if p_asp != t_asp or p_sent != t_sent:
+            misclassifications.append(
+                {
+                    "text": str(row.get("raw_text", "")),
+                    "language": str(row.get("language", "")),
+                    "true_aspect": t_asp,
+                    "pred_aspect": p_asp,
+                    "true_sentiment": t_sent,
+                    "pred_sentiment": p_sent,
+                }
+            )
+
     report: dict[str, Any] = {
         "total_samples": int(len(ground_truth)),
         "error_count": int(error_count),
+        "misclassifications": misclassifications,
         "sentiment": calculate_metrics(
             ground_truth["sentiment"].tolist(),
             pred_sentiments,
