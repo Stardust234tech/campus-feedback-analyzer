@@ -478,10 +478,10 @@ def _render_student_tab() -> None:
             for q in followup_questions:
                 q_key = f"form_q_{confirmed_aspect}_{q['key']}"
                 if q["type"] == "select":
-                    val = st.selectbox(f"{q['label']}*", options=q["options"], key=q_key)
+                    val = st.selectbox(f"{q['label']}", options=q["options"], key=q_key)
                 else:
-                    val = st.text_input(f"{q['label']}*", placeholder=q.get("placeholder", ""), key=q_key)
-                answers[q["label"]] = val
+                    val = st.text_input(f"{q['label']} (or N/A)", placeholder=q.get("placeholder", "N/A if not applicable"), key=q_key)
+                answers[q["label"]] = val.strip() if (val and str(val).strip()) else "N/A"
 
             submit_final = st.button("🚀 Submit Final Ticket", key="submit_final_ticket_btn", type="primary", use_container_width=True)
 

@@ -421,6 +421,19 @@ def test_new_campus_aspects_and_classroom_multi_aspect():
         assert len(tf) == 1
 
 
+def test_na_options_available_in_followup_question_dropdowns():
+    """Verify that every aspect's questions provide N/A or Not Applicable options where relevant."""
+    for aspect in ASPECTS:
+        qs = get_aspect_followup_questions(aspect)
+        assert len(qs) == 5
+        select_qs = [q for q in qs if q.get("type") == "select" and q.get("options") != OCCURRENCE_TIMEFRAME_OPTIONS]
+        for sq in select_qs:
+            opts = sq["options"]
+            has_na = any("N/A" in opt or "Not Applicable" in opt for opt in opts)
+            assert has_na, f"Question '{sq['label']}' in aspect '{aspect}' has options without N/A: {opts}"
+
+
+
 
 
 

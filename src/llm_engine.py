@@ -355,102 +355,102 @@ def get_subjects_for_department(department: str | None) -> list[str]:
 
 ASPECT_FOLLOWUP_QUESTIONS: dict[str, list[dict[str, Any]]] = {
     "Faculty": [
-        {"key": "faculty_name", "label": "Faculty Name", "type": "text", "placeholder": "e.g. Dr. Ramesh Kumar"},
-        {"key": "faculty_dept", "label": "Faculty Department", "type": "select", "options": CAMPUS_DEPARTMENTS},
-        {"key": "subject_name", "label": "Course / Subject Name", "type": "select", "options": ALL_CAMPUS_SUBJECTS},
+        {"key": "faculty_name", "label": "Faculty Name", "type": "text", "placeholder": "e.g. Dr. Ramesh Kumar (or N/A)"},
+        {"key": "faculty_dept", "label": "Faculty Department", "type": "select", "options": [*CAMPUS_DEPARTMENTS, "N/A - General / Inter-departmental"]},
+        {"key": "subject_name", "label": "Course / Subject Name", "type": "select", "options": [*ALL_CAMPUS_SUBJECTS, "N/A - Not Subject Specific / General"]},
         {"key": "timeframe", "label": "How long or often has this occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
-        {"key": "grievance_nature", "label": "Specific Nature of Issue", "type": "select", "options": ["Rude / unprofessional behavior", "Teaching clarity / pace issue", "Attendance discrepancy", "Biased / delayed grading", "Other"]},
+        {"key": "grievance_nature", "label": "Specific Nature of Issue", "type": "select", "options": ["Rude / unprofessional behavior", "Teaching clarity / pace issue", "Attendance discrepancy", "Biased / delayed grading", "Other / N/A"]},
     ],
     "Food": [
-        {"key": "mess_hostel", "label": "Mess / Hostel Dining Facility", "type": "select", "options": [*CAMPUS_HOSTELS, "Campus Central Canteen / Food Court", "Tech Park Food Court", "Other Campus Canteen"]},
-        {"key": "meal_type", "label": "Meal Type", "type": "select", "options": ["Breakfast", "Lunch", "Snacks", "Dinner", "All Meals"]},
+        {"key": "mess_hostel", "label": "Mess / Hostel Dining Facility", "type": "select", "options": [*CAMPUS_HOSTELS, "Campus Central Canteen / Food Court", "Tech Park Food Court", "Other Campus Canteen", "N/A - Day Scholar / External Food Stall"]},
+        {"key": "meal_type", "label": "Meal Type", "type": "select", "options": ["Breakfast", "Lunch", "Snacks", "Dinner", "All Meals", "N/A - Water Cooler / Packaged Snacks / General"]},
         {"key": "timeframe", "label": "How long or often has this occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
-        {"key": "food_issue", "label": "Specific Food Issue", "type": "select", "options": ["Taste & preparation quality", "Stale / uncooked food", "Hygiene / foreign particle / pest", "Shortage of food", "Water cooler hygiene"]},
-        {"key": "health_impact", "label": "Did this cause any sickness or health issue?", "type": "select", "options": ["No", "Yes - Mild stomach upset", "Yes - Severe / visited clinic"]},
+        {"key": "food_issue", "label": "Specific Food Issue", "type": "select", "options": ["Taste & preparation quality", "Stale / uncooked food", "Hygiene / foreign particle / pest", "Shortage of food", "Water cooler hygiene", "Other / N/A"]},
+        {"key": "health_impact", "label": "Did this cause any sickness or health issue?", "type": "select", "options": ["No", "Yes - Mild stomach upset", "Yes - Severe / visited clinic", "N/A - Not Applicable"]},
     ],
     "Infrastructure": [
-        {"key": "infra_hostel_or_building", "label": "Hostel / Campus Building", "type": "select", "options": [*CAMPUS_HOSTELS, "Academic / Tech Park Building", "Sports Complex", "Other Campus Facility"]},
-        {"key": "damaged_item", "label": "Damaged Item or Structure", "type": "text", "placeholder": "e.g. Table #14, Student bench, Window pane, Door latch"},
-        {"key": "room_number_area", "label": "Room / Hall / Location Details", "type": "text", "placeholder": "e.g. Room 402, 2nd Floor Corridor"},
+        {"key": "infra_hostel_or_building", "label": "Hostel / Campus Building", "type": "select", "options": [*CAMPUS_HOSTELS, "Academic / Tech Park Building", "Sports Complex", "Other Campus Facility", "N/A - Open Campus Grounds / Roads"]},
+        {"key": "damaged_item", "label": "Damaged Item or Structure", "type": "text", "placeholder": "e.g. Table #14, Student bench, Window pane, Door latch (or N/A)"},
+        {"key": "room_number_area", "label": "Room / Hall / Location Details", "type": "text", "placeholder": "e.g. Room 402, 2nd Floor Corridor (or N/A)"},
         {"key": "timeframe", "label": "How long has this been broken / pending?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
-        {"key": "damage_extent", "label": "Extent of Damage", "type": "select", "options": ["Completely broken / unusable", "Unstable / wobbly", "Minor damage / cosmetic crack"]},
+        {"key": "damage_extent", "label": "Extent of Damage", "type": "select", "options": ["Completely broken / unusable", "Unstable / wobbly", "Minor damage / cosmetic crack", "N/A - Not Damaged / Cosmetic / General Concern"]},
     ],
     "Hostel": [
-        {"key": "hostel_name", "label": "Hostel / Block Name", "type": "select", "options": CAMPUS_HOSTELS},
-        {"key": "room_number", "label": "Room Number", "type": "text", "placeholder": "e.g. Room 312, 104-B"},
-        {"key": "hostel_issue_type", "label": "Category of Hostel Concern", "type": "select", "options": ["Roommate conflict / change request", "Hostel cleanliness & common areas", "Curfew / in-time / gate pass rules", "Dorm maintenance visit needed", "Noise disturbance / quiet hours", "Other"]},
+        {"key": "hostel_name", "label": "Hostel / Block Name", "type": "select", "options": [*CAMPUS_HOSTELS, "N/A - Day Scholar / Non-Resident"]},
+        {"key": "room_number", "label": "Room Number", "type": "text", "placeholder": "e.g. Room 312, 104-B (or N/A for common areas)"},
+        {"key": "hostel_issue_type", "label": "Category of Hostel Concern", "type": "select", "options": ["Roommate conflict / change request", "Hostel cleanliness & common areas", "Curfew / in-time / gate pass rules", "Dorm maintenance visit needed", "Noise disturbance / quiet hours", "Other / N/A"]},
         {"key": "timeframe", "label": "How long or often has this occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
-        {"key": "warden_contacted", "label": "Have you contacted the warden/caretaker?", "type": "select", "options": ["Not yet", "Yes - Awaiting action", "Yes - No response received"]},
+        {"key": "warden_contacted", "label": "Have you contacted the warden/caretaker?", "type": "select", "options": ["Not yet", "Yes - Awaiting action", "Yes - No response received", "N/A - Not Applicable"]},
     ],
     "Electrical & Plumbing": [
-        {"key": "elec_plumb_hostel", "label": "Hostel / Campus Facility", "type": "select", "options": [*CAMPUS_HOSTELS, "Academic / Department Lab", "Library Building", "Other Campus Facility"]},
-        {"key": "elec_plumb_room", "label": "Room / Washroom / Lab Location", "type": "text", "placeholder": "e.g. Room 204, or 3rd Floor Washroom"},
-        {"key": "fixture_type", "label": "Faulty Fixture / Appliance", "type": "select", "options": ["Ceiling Fan", "Tube light / bulb", "Air Conditioner (AC)", "Flush / toilet tank", "Water tap / shower", "Power socket / switch", "Water geyser / cooler"]},
-        {"key": "fault_type", "label": "Type of Fault", "type": "select", "options": ["Completely dead / not turning on", "Water leakage / flooding", "Sparking / electrical burning smell", "Low water pressure / no water", "Making abnormal noise"]},
+        {"key": "elec_plumb_hostel", "label": "Hostel / Campus Facility", "type": "select", "options": [*CAMPUS_HOSTELS, "Academic / Department Lab", "Library Building", "Other Campus Facility", "N/A - General Campus / Outdoor Pathways"]},
+        {"key": "elec_plumb_room", "label": "Room / Washroom / Lab Location", "type": "text", "placeholder": "e.g. Room 204, or 3rd Floor Washroom (or N/A)"},
+        {"key": "fixture_type", "label": "Faulty Fixture / Appliance", "type": "select", "options": ["Ceiling Fan", "Tube light / bulb", "Air Conditioner (AC)", "Flush / toilet tank", "Water tap / shower", "Power socket / switch", "Water geyser / cooler", "Other / N/A"]},
+        {"key": "fault_type", "label": "Type of Fault", "type": "select", "options": ["Completely dead / not turning on", "Water leakage / flooding", "Sparking / electrical burning smell", "Low water pressure / no water", "Making abnormal noise", "Other / N/A"]},
         {"key": "timeframe", "label": "How long or often has this fault occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
     ],
     "Academics": [
-        {"key": "degree_sem", "label": "Degree & Semester", "type": "text", "placeholder": "e.g. B.Tech 5th Semester"},
-        {"key": "course_affected", "label": "Affected Subject or Course Code", "type": "select", "options": ALL_CAMPUS_SUBJECTS},
-        {"key": "academic_issue", "label": "Category of Academic Grievance", "type": "select", "options": ["Timetable clash", "Syllabus not completed on time", "Attendance tracking discrepancy", "Exam scheduling clash", "Lab session shortage"]},
+        {"key": "degree_sem", "label": "Degree & Semester", "type": "text", "placeholder": "e.g. B.Tech 5th Semester (or N/A)"},
+        {"key": "course_affected", "label": "Affected Subject or Course Code", "type": "select", "options": [*ALL_CAMPUS_SUBJECTS, "N/A - Not Course Specific / General Academic Issue"]},
+        {"key": "academic_issue", "label": "Category of Academic Grievance", "type": "select", "options": ["Timetable clash", "Syllabus not completed on time", "Attendance tracking discrepancy", "Exam scheduling clash", "Lab session shortage", "Other / N/A"]},
         {"key": "timeframe", "label": "How long or often has this occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
-        {"key": "rep_informed", "label": "Has Class Representative / HOD been informed?", "type": "select", "options": ["No", "Yes - In discussion", "Yes - Unresolved"]},
+        {"key": "rep_informed", "label": "Has Class Representative / HOD been informed?", "type": "select", "options": ["No", "Yes - In discussion", "Yes - Unresolved", "N/A - Not Applicable"]},
     ],
     "Internet & IT": [
-        {"key": "net_hostel_or_area", "label": "Hostel / Campus Area", "type": "select", "options": [*CAMPUS_HOSTELS, "Academic Building / Tech Park", "Library", "Campus Grounds / Open Area"]},
-        {"key": "network_name", "label": "Network or System Affected", "type": "select", "options": ["Campus-Student Wi-Fi", "Hostel Wi-Fi", "Lab LAN Connection", "Student ERP / LMS Portal", "Campus Email System"]},
-        {"key": "device_type", "label": "Device Used", "type": "select", "options": ["Laptop (Windows/Mac/Linux)", "Mobile Phone (Android/iOS)", "Lab Desktop"]},
-        {"key": "error_nature", "label": "Nature of Issue", "type": "select", "options": ["Cannot authenticate / captive portal error", "Connected without internet access", "Severely low speed / high latency", "Frequent disconnection"]},
+        {"key": "net_hostel_or_area", "label": "Hostel / Campus Area", "type": "select", "options": [*CAMPUS_HOSTELS, "Academic Building / Tech Park", "Library", "Campus Grounds / Open Area", "N/A - Campus-wide / Remote Access"]},
+        {"key": "network_name", "label": "Network or System Affected", "type": "select", "options": ["Campus-Student Wi-Fi", "Hostel Wi-Fi", "Lab LAN Connection", "Student ERP / LMS Portal", "Campus Email System", "Other / N/A"]},
+        {"key": "device_type", "label": "Device Used", "type": "select", "options": ["Laptop (Windows/Mac/Linux)", "Mobile Phone (Android/iOS)", "Lab Desktop", "Other / N/A"]},
+        {"key": "error_nature", "label": "Nature of Issue", "type": "select", "options": ["Cannot authenticate / captive portal error", "Connected without internet access", "Severely low speed / high latency", "Frequent disconnection", "Other / N/A"]},
         {"key": "timeframe", "label": "How long or often has this network issue occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
     ],
     "Library": [
-        {"key": "lib_floor", "label": "Library Section / Floor", "type": "text", "placeholder": "e.g. Reference Section, 2nd Floor"},
-        {"key": "book_info", "label": "Book Title / Accession Number (if applicable)", "type": "text", "placeholder": "e.g. Introduction to Algorithms (CLRS)"},
-        {"key": "lib_issue", "label": "Library Grievance Type", "type": "select", "options": ["Book copy unavailable / out of stock", "Fine / return discrepancy", "Reading hall noise / lack of silence", "AC / lighting / plug point issue in study hall", "Digital library portal access error"]},
+        {"key": "lib_floor", "label": "Library Section / Floor", "type": "text", "placeholder": "e.g. Reference Section, 2nd Floor (or N/A)"},
+        {"key": "book_info", "label": "Book Title / Accession Number (if applicable)", "type": "text", "placeholder": "e.g. Introduction to Algorithms (CLRS) (or N/A if not a book issue)"},
+        {"key": "lib_issue", "label": "Library Grievance Type", "type": "select", "options": ["Book copy unavailable / out of stock", "Fine / return discrepancy", "Reading hall noise / lack of silence", "AC / lighting / plug point issue in study hall", "Digital library portal access error", "Other / N/A"]},
         {"key": "timeframe", "label": "How long or often has this occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
-        {"key": "lib_staff_contacted", "label": "Reported to Librarian on duty?", "type": "select", "options": ["No", "Yes"]},
+        {"key": "lib_staff_contacted", "label": "Reported to Librarian on duty?", "type": "select", "options": ["No", "Yes", "N/A - Not Applicable"]},
     ],
     "Transport": [
-        {"key": "bus_route", "label": "Bus Route Number or Shuttle Route", "type": "text", "placeholder": "e.g. Route 24 (Tambaram to Campus)"},
-        {"key": "travel_direction", "label": "Direction of Travel", "type": "select", "options": ["Morning commute to campus", "Evening commute from campus", "Campus internal shuttle"]},
-        {"key": "transport_issue", "label": "Specific Transport Issue", "type": "select", "options": ["Bus delayed / arrived late", "Severe overcrowding / no seats", "Skipped designated bus stop", "Driver rash driving / speed", "AC / mechanical failure"]},
+        {"key": "bus_route", "label": "Bus Route Number or Shuttle Route", "type": "text", "placeholder": "e.g. Route 24 (Tambaram to Campus) (or N/A if private/own vehicle)"},
+        {"key": "travel_direction", "label": "Direction of Travel", "type": "select", "options": ["Morning commute to campus", "Evening commute from campus", "Campus internal shuttle", "N/A - Campus Parking / General Transport"]},
+        {"key": "transport_issue", "label": "Specific Transport Issue", "type": "select", "options": ["Bus delayed / arrived late", "Severe overcrowding / no seats", "Skipped designated bus stop", "Driver rash driving / speed", "AC / mechanical failure", "Other / N/A"]},
         {"key": "timeframe", "label": "How long or often has this occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
-        {"key": "vehicle_number", "label": "Bus Registration / Fleet Number (if known)", "type": "text", "placeholder": "e.g. TN-09-AB-1234 or Fleet #12"},
+        {"key": "vehicle_number", "label": "Bus Registration / Fleet Number (if known)", "type": "text", "placeholder": "e.g. TN-09-AB-1234 or Fleet #12 (or N/A)"},
     ],
     "Admin & Accounts": [
-        {"key": "office_visited", "label": "Administrative Office Concerned", "type": "select", "options": ["Student Accounts / Fee Section", "Academic Admissions Cell", "Exam Controller / Result Section", "Scholarship & Aid Desk", "Registrar / General Office"]},
-        {"key": "service_requested", "label": "Service or Document Requested", "type": "text", "placeholder": "e.g. Fee receipt, Bonafide certificate, Transcript, ID replacement"},
-        {"key": "reference_no", "label": "Token / Application / Reference Number", "type": "text", "placeholder": "e.g. APP-2026-98124"},
+        {"key": "office_visited", "label": "Administrative Office Concerned", "type": "select", "options": ["Student Accounts / Fee Section", "Academic Admissions Cell", "Exam Controller / Result Section", "Scholarship & Aid Desk", "Registrar / General Office", "Other / N/A"]},
+        {"key": "service_requested", "label": "Service or Document Requested", "type": "text", "placeholder": "e.g. Fee receipt, Bonafide certificate, Transcript, ID replacement (or N/A)"},
+        {"key": "reference_no", "label": "Token / Application / Reference Number", "type": "text", "placeholder": "e.g. APP-2026-98124 (or N/A if none)"},
         {"key": "timeframe", "label": "How long has this request been pending?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
-        {"key": "admin_blocker", "label": "Response / Blocker Encountered", "type": "text", "placeholder": "e.g. Counter was closed / portal payment failed"},
+        {"key": "admin_blocker", "label": "Response / Blocker Encountered", "type": "text", "placeholder": "e.g. Counter was closed / portal payment failed (or N/A)"},
     ],
     "Classroom": [
-        {"key": "class_building_room", "label": "Building & Room / Hall Number", "type": "text", "placeholder": "e.g. Tech Block A - Room 304, or Main Auditorium"},
-        {"key": "class_issue_type", "label": "Primary Classroom Issue", "type": "select", "options": ["Projector / Audio-Visual setup failed", "Broken desks / chairs / benches", "Water seepage / leaking ceiling / damaged walls", "Air conditioning / ventilation / fan issue", "Dirty / uncleaned room & chalkboard"]},
-        {"key": "class_timing_affected", "label": "Class Sessions Affected", "type": "select", "options": ["Morning lectures (8 AM - 12 PM)", "Afternoon lectures (1 PM - 5 PM)", "Evening labs / seminars", "All day long"]},
+        {"key": "class_building_room", "label": "Building & Room / Hall Number", "type": "text", "placeholder": "e.g. Tech Block A - Room 304, or Main Auditorium (or N/A)"},
+        {"key": "class_issue_type", "label": "Primary Classroom Issue", "type": "select", "options": ["Projector / Audio-Visual setup failed", "Broken desks / chairs / benches", "Water seepage / leaking ceiling / damaged walls", "Air conditioning / ventilation / fan issue", "Dirty / uncleaned room & chalkboard", "Other / N/A"]},
+        {"key": "class_timing_affected", "label": "Class Sessions Affected", "type": "select", "options": ["Morning lectures (8 AM - 12 PM)", "Afternoon lectures (1 PM - 5 PM)", "Evening labs / seminars", "All day long", "N/A - Not Session Specific"]},
         {"key": "timeframe", "label": "How long has this classroom issue persisted?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
-        {"key": "lecture_disrupted", "label": "Has this disrupted ongoing lectures / exams?", "type": "select", "options": ["Yes - Classes had to be relocated", "Yes - Heavy disruption during lecture", "No - Manageable but inconvenient"]},
+        {"key": "lecture_disrupted", "label": "Has this disrupted ongoing lectures / exams?", "type": "select", "options": ["Yes - Classes had to be relocated", "Yes - Heavy disruption during lecture", "No - Manageable but inconvenient", "N/A - Not Applicable / No class in session"]},
     ],
     "Sports & Gymnasium": [
-        {"key": "sports_facility", "label": "Sports Facility / Area", "type": "select", "options": ["Campus Gym / Fitness Center", "Football / Cricket Ground", "Basketball Court", "Badminton / Squash Indoor Court", "Athletics Track", "Swimming Pool", "Table Tennis / Indoor Games Area"]},
-        {"key": "sports_issue", "label": "Specific Nature of Grievance", "type": "select", "options": ["Damaged / broken gym or sports equipment", "Unmaintained / waterlogged ground or court", "Shortage of equipment / balls / gear", "Lack of trainer / coach supervision", "Restricted access / unfair operational timings"]},
+        {"key": "sports_facility", "label": "Sports Facility / Area", "type": "select", "options": ["Campus Gym / Fitness Center", "Football / Cricket Ground", "Basketball Court", "Badminton / Squash Indoor Court", "Athletics Track", "Swimming Pool", "Table Tennis / Indoor Games Area", "Other / N/A"]},
+        {"key": "sports_issue", "label": "Specific Nature of Grievance", "type": "select", "options": ["Damaged / broken gym or sports equipment", "Unmaintained / waterlogged ground or court", "Shortage of equipment / balls / gear", "Lack of trainer / coach supervision", "Restricted access / unfair operational timings", "Other / N/A"]},
         {"key": "timeframe", "label": "How long or often has this issue occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
-        {"key": "equipment_name", "label": "Specific Equipment / Machine Involved (if applicable)", "type": "text", "placeholder": "e.g. Treadmill #3, Badminton net, Cricket pitch turf"},
-        {"key": "sports_officer_contacted", "label": "Reported to Physical Education / Sports Officer?", "type": "select", "options": ["No", "Yes - Spoke with gym trainer", "Yes - Formal complaint submitted to Sports Director"]},
+        {"key": "equipment_name", "label": "Specific Equipment / Machine Involved (if applicable)", "type": "text", "placeholder": "e.g. Treadmill #3, Badminton net, Cricket pitch turf (or N/A)"},
+        {"key": "sports_officer_contacted", "label": "Reported to Physical Education / Sports Officer?", "type": "select", "options": ["No", "Yes - Spoke with gym trainer", "Yes - Formal complaint submitted to Sports Director", "N/A - Not Applicable"]},
     ],
     "Medical & Health": [
-        {"key": "clinic_location", "label": "Medical Facility Visited", "type": "select", "options": ["Campus Health Center / Clinic", "Hostel First Aid Post", "Emergency Ambulance Service"]},
-        {"key": "medical_issue_category", "label": "Nature of Medical Concern", "type": "select", "options": ["Doctor / nurse not available during posted hours", "Essential medicines / first aid supplies out of stock", "Emergency response delay / ambulance unavailable", "Hygiene / cleanliness of clinic premises", "Inadequate diagnosis / treatment advice"]},
+        {"key": "clinic_location", "label": "Medical Facility Visited", "type": "select", "options": ["Campus Health Center / Clinic", "Hostel First Aid Post", "Emergency Ambulance Service", "Other / N/A"]},
+        {"key": "medical_issue_category", "label": "Nature of Medical Concern", "type": "select", "options": ["Doctor / nurse not available during posted hours", "Essential medicines / first aid supplies out of stock", "Emergency response delay / ambulance unavailable", "Hygiene / cleanliness of clinic premises", "Inadequate diagnosis / treatment advice", "Other / N/A"]},
         {"key": "timeframe", "label": "When did this medical concern occur?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
-        {"key": "urgency_context", "label": "Urgency / Severity of the Situation", "type": "select", "options": ["Critical emergency / required external hospitalization", "Moderate illness needing active medical care", "Minor first aid / regular consultation"]},
-        {"key": "escalation_status", "label": "Was the incident escalated to Chief Medical Officer / Dean?", "type": "select", "options": ["No", "Yes - Dean of Student Affairs alerted", "Yes - Case currently under review"]},
+        {"key": "urgency_context", "label": "Urgency / Severity of the Situation", "type": "select", "options": ["Critical emergency / required external hospitalization", "Moderate illness needing active medical care", "Minor first aid / regular consultation", "N/A - General Query / Routine Inspection"]},
+        {"key": "escalation_status", "label": "Was the incident escalated to Chief Medical Officer / Dean?", "type": "select", "options": ["No", "Yes - Dean of Student Affairs alerted", "Yes - Case currently under review", "N/A - Not Applicable"]},
     ],
     "Security & Safety": [
-        {"key": "security_location", "label": "Campus Location / Gate Involved", "type": "select", "options": ["Main Campus Entrance Gate", "Hostel Outer Boundary / Gate", "Parking Lot / Bike Stand", "Dark / Poorly Lit Pathway", "Tech Park / Academic Corridor", "Other Campus Perimeter"]},
-        {"key": "security_concern_type", "label": "Nature of Security Grievance", "type": "select", "options": ["Trespassing / unauthorized persons on campus", "Poor lighting at night / unsafe pathway", "Harassment / intimidation / ragging concern", "Lost / stolen personal belongings or vehicle", "CCTV cameras non-functional / blind spots", "Rude / unhelpful guard behavior"]},
+        {"key": "security_location", "label": "Campus Location / Gate Involved", "type": "select", "options": ["Main Campus Entrance Gate", "Hostel Outer Boundary / Gate", "Parking Lot / Bike Stand", "Dark / Poorly Lit Pathway", "Tech Park / Academic Corridor", "Other Campus Perimeter", "N/A - General Campus / Off-campus vicinity"]},
+        {"key": "security_concern_type", "label": "Nature of Security Grievance", "type": "select", "options": ["Trespassing / unauthorized persons on campus", "Poor lighting at night / unsafe pathway", "Harassment / intimidation / ragging concern", "Lost / stolen personal belongings or vehicle", "CCTV cameras non-functional / blind spots", "Rude / unhelpful guard behavior", "Other / N/A"]},
         {"key": "timeframe", "label": "How long or when did this security concern occur?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
-        {"key": "reported_to_guard", "label": "Was the matter reported to on-duty Security Personnel?", "type": "select", "options": ["No", "Yes - Spoke with Chief Security Officer", "Yes - Security log entry recorded"]},
-        {"key": "immediate_safety_risk", "label": "Is there an ongoing safety risk for other students?", "type": "select", "options": ["Yes - High immediate risk (requires urgent patrol)", "Moderate risk (needs timely intervention)", "No - Isolated / resolved incident"]},
+        {"key": "reported_to_guard", "label": "Was the matter reported to on-duty Security Personnel?", "type": "select", "options": ["No", "Yes - Spoke with Chief Security Officer", "Yes - Security log entry recorded", "N/A - Not Applicable / Guard Not Present"]},
+        {"key": "immediate_safety_risk", "label": "Is there an ongoing safety risk for other students?", "type": "select", "options": ["Yes - High immediate risk (requires urgent patrol)", "Moderate risk (needs timely intervention)", "No - Isolated / resolved incident", "N/A - Not Applicable"]},
     ],
 }
 
@@ -470,11 +470,14 @@ def get_aspect_followup_questions(
         q_copy = dict(q)
         # Dynamically tailor subject options based on the student's department
         if q_copy.get("key") in ("subject_name", "course_affected") and dept_subjects:
-            q_copy["options"] = dept_subjects
+            s_options = list(dept_subjects)
+            if "N/A - Not Subject Specific / General" not in s_options:
+                s_options.append("N/A - Not Subject Specific / General")
+            q_copy["options"] = s_options
         if q_copy.get("key") == "faculty_dept" and department and department in CAMPUS_DEPARTMENTS:
             # Place student's own department first in dropdown for convenience
             other_depts = [d for d in CAMPUS_DEPARTMENTS if d != department]
-            q_copy["options"] = [department, *other_depts]
+            q_copy["options"] = [department, *other_depts, "N/A - General / Inter-departmental"]
         tailored_qs.append(q_copy)
 
     return tailored_qs
