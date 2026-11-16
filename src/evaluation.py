@@ -370,6 +370,42 @@ def evaluate_predictions(
     return report
 
 
+def select_balanced_subset(dataset: pd.DataFrame, limit: int | None = None) -> pd.DataFrame:
+    """Select a balanced stratified subset of evaluation samples across all languages.
+
+    Ensures that multilingual evaluations don't drop minority/trailing languages
+    when slicing by a sample limit.
+    """
+    if dataset.empty or limit is None or limit <= 0 or limit >= len(dataset):
+        return dataset.copy()
+    if "language" not in dataset.columns:
+        return dataset.head(limit).copy()
+
+    unique_langs = list(dataset["language"].unique())
+    if not unique_langs:
+        return dataset.head(limit).copy()
+
+    samples_per_lang = limit // len(unique_langs)
+    selected_indices: list[Any] = []
+    if samples_per_lang > 0:
+        for lang in unique_langs:
+            lang_indices = dataset[dataset["language"] == lang].index.tolist()
+            selected_indices.extend(lang_indices[:samples_per_lang])
+
+    remaining = limit - len(selected_indices)
+    if remaining > 0:
+        for i in range(remaining):
+            lang = unique_langs[i % len(unique_langs)]
+            lang_indices = dataset[dataset["language"] == lang].index.tolist()
+            for idx in lang_indices:
+                if idx not in selected_indices:
+                    selected_indices.append(idx)
+                    break
+
+    selected_indices = sorted(selected_indices[:limit])
+    return dataset.loc[selected_indices].copy().reset_index(drop=True)
+
+
 def evaluate_engine(
     dataset: pd.DataFrame,
     *,
@@ -385,7 +421,7 @@ def evaluate_engine(
     if dataset.empty:
         raise ValueError("Evaluation dataset must not be empty.")
 
-    eval_df = dataset.head(limit).copy() if limit is not None and limit > 0 else dataset.copy()
+    eval_df = select_balanced_subset(dataset, limit)
     resolved_engine = str(engine).strip().lower()
 
     cache = load_eval_cache(cache_path) if use_cache else {}
@@ -524,7 +560,7 @@ def evaluate_csv(
 
     df = load_labelled_dataset(csv_path)
     if limit is not None:
-        df = df.head(limit).copy()
+        df = select_balanced_subset(df, limit)
 
     if predict_fn is None:
         from src.llm_engine import analyze_feedback

@@ -327,3 +327,29 @@ def test_evaluate_engine_and_compare_mocked(tmp_path):
     assert comp["comparison"]["sentiment_f1"]["llm"] == pytest.approx(1.0)
     assert comp["comparison"]["aspect_f1"]["delta"] == pytest.approx(0.0)
 
+
+def test_select_balanced_subset_stratification():
+    from src.evaluation import select_balanced_subset, load_labelled_dataset
+
+    df = load_labelled_dataset()
+    assert len(df) == 50
+
+    subset_15 = select_balanced_subset(df, 15)
+    assert len(subset_15) == 15
+    counts_15 = subset_15["language"].value_counts().to_dict()
+    assert counts_15.get("ta") == 3
+    assert counts_15.get("en") == 3
+    assert counts_15.get("hi") == 3
+    assert counts_15.get("he") == 3
+    assert counts_15.get("te") == 3
+
+    subset_5 = select_balanced_subset(df, 5)
+    assert len(subset_5) == 5
+    counts_5 = subset_5["language"].value_counts().to_dict()
+    assert counts_5.get("ta") == 1
+
+    assert len(select_balanced_subset(df, 1)) == 1
+    assert len(select_balanced_subset(df, 50)) == 50
+    assert len(select_balanced_subset(df, None)) == 50
+
+

@@ -942,8 +942,9 @@ def _render_admin_tab() -> None:
             "Number of Samples to Evaluate",
             min_value=1,
             max_value=total_dataset_rows,
-            value=min(15, total_dataset_rows),
+            value=min(25, total_dataset_rows),
             key="eval_sample_limit",
+            help="Evaluates a balanced multilingual sample across English, Hindi, Tamil, Hinglish, and Tanglish.",
         )
     with slider_col2:
         base_count = len(load_labelled_dataset())
