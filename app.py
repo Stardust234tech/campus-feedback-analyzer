@@ -54,6 +54,7 @@ from src.llm_engine import (
     URGENCY_LEVELS,
     analyze_feedback,
     analyze_feedback_multimode,
+    anchor_aspect_by_keywords,
     audit_classification,
     get_aspect_followup_questions,
     get_subjects_for_department,
@@ -414,12 +415,18 @@ def _render_student_tab() -> None:
                     st.error(f"Analysis failed: {ai_results['error']}")
                     return
 
-                # If k-NN returned verified predictions, use them for language-agnostic aspect and sentiment
-                if knn_pred:
+                # Option 1: Cross-lingual semantic k-NN classification on verified reference embeddings
+                # Only override if k-NN is genuinely confident (>= 0.65 similarity), avoiding noise
+                if knn_pred and float(knn_pred.get("confidence", 0.0)) >= 0.65:
                     ai_results["aspect"] = knn_pred["aspect"]
                     ai_results["aspects"] = knn_pred.get("aspects") or [knn_pred["aspect"]]
                     ai_results["sentiment"] = knn_pred["sentiment"]
                     ai_results["knn_confidence"] = knn_pred["confidence"]
+
+                # Anchor check: prioritize explicit aspect keywords mentioned directly in the feedback
+                anchored_aspects = anchor_aspect_by_keywords(user_text.strip(), ai_results.get("aspects") or [ai_results.get("aspect")])
+                ai_results["aspects"] = anchored_aspects
+                ai_results["aspect"] = anchored_aspects[0]
 
                 st.session_state["ticket_draft"] = {
                     "name": res_name,

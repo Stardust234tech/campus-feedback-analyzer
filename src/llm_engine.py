@@ -146,6 +146,42 @@ def parse_aspect_list(value: Any, max_items: int = 3) -> list[str]:
     return matched if matched else ["Infrastructure"]
 
 
+def anchor_aspect_by_keywords(text: str, current_aspects: Any = None) -> list[str]:
+    """Ensure explicit mentions of campus aspect keywords are prioritized as primary aspect."""
+    base_aspects = parse_aspect_list(current_aspects)
+    if not text or not isinstance(text, str):
+        return base_aspects
+    t = text.lower()
+    explicit_priorities = [
+        ("Faculty", ["faculty", "professor", "professors", "prof", "teacher", "teachers", "lecturer", "प्रोफेसर", "பேராசிரியர்"]),
+        ("Food", ["mess", "canteen", "cafeteria", "khana", "sapadu", "dining hall", "खाना", "சாப்பாடு"]),
+        ("Library", ["library", "librarian", "reading hall", "पुस्तकालय", "நூலகம்"]),
+        ("Classroom", ["classroom", "classrooms", "lecture hall", "blackboard", "whiteboard", "smartboard", "क्लासरूम", "வகுப்பறை"]),
+        ("Transport", ["bus", "shuttle", "commute", "बस", "பேருந்து"]),
+        ("Medical & Health", ["clinic", "doctor", "health center", "ambulance", "hospital", "dispensary"]),
+        ("Sports & Gymnasium", ["gym", "gymnasium", "workout", "fitness center", "cricket ground", "football ground"]),
+        ("Security & Safety", ["security guard", "campus guard", "cctv", "ragging", "night patrol"]),
+        ("Hostel", ["hostel", "hostels", "dorm", "dorms", "warden", "roommate", "हॉस्टल", "விடுதி"]),
+        ("Internet & IT", ["wifi", "wi-fi", "internet", "lan connection", "campus portal"]),
+        ("Electrical & Plumbing", ["plumbing", "pipe leak", "water tap", "washroom tap", "ceiling fan", "geyser"]),
+        ("Admin & Accounts", ["fee receipt", "fees counter", "scholarship desk", "bonafide certificate", "accounts office"]),
+        ("Academics", ["exam timetable", "syllabus", "semester exam", "curriculum"]),
+    ]
+
+    for aspect_name, keywords in explicit_priorities:
+        for kw in keywords:
+            if re.match(r'^[a-zA-Z0-9\s\-]+$', kw):
+                if re.search(r'\b' + re.escape(kw) + r'\b', t):
+                    reordered = [aspect_name] + [a for a in base_aspects if a != aspect_name]
+                    return reordered[:3]
+            else:
+                if kw in t:
+                    reordered = [aspect_name] + [a for a in base_aspects if a != aspect_name]
+                    return reordered[:3]
+
+    return base_aspects
+
+
 SYSTEM_PROMPT = """You are an AI campus feedback classifier.
 The student feedback may be written in:
 - English
@@ -652,6 +688,9 @@ def analyze_feedback_multimode(
         from src.jev_engine import analyze_feedback_jev
         jev_res = analyze_feedback_jev(feedback_text, **kwargs)
         if "error" not in jev_res:
+            anchored = anchor_aspect_by_keywords(feedback_text, jev_res.get("aspects") or [jev_res.get("aspect")])
+            jev_res["aspects"] = anchored
+            jev_res["aspect"] = anchored[0]
             return jev_res
         # If JEV fails with a connection or host error, fall back seamlessly to LLM
         err_msg = str(jev_res.get("error", ""))
@@ -660,6 +699,9 @@ def analyze_feedback_multimode(
             fb_res = analyze_feedback(feedback_text, **llm_kwargs)
             if isinstance(fb_res, dict) and "error" not in fb_res:
                 fb_res["engine"] = "llm"
+                anchored = anchor_aspect_by_keywords(feedback_text, fb_res.get("aspects") or [fb_res.get("aspect")])
+                fb_res["aspects"] = anchored
+                fb_res["aspect"] = anchored[0]
                 return fb_res
         return jev_res
 
@@ -680,6 +722,9 @@ def analyze_feedback_multimode(
                 from src.jev_engine import analyze_feedback_jev
                 jev_res = analyze_feedback_jev(feedback_text, **kwargs)
                 if "error" not in jev_res:
+                    anchored = anchor_aspect_by_keywords(feedback_text, jev_res.get("aspects") or [jev_res.get("aspect")])
+                    jev_res["aspects"] = anchored
+                    jev_res["aspect"] = anchored[0]
                     return jev_res
             except Exception:
                 pass
@@ -688,6 +733,12 @@ def analyze_feedback_multimode(
     result = analyze_feedback(feedback_text, **llm_kwargs)
     if isinstance(result, dict) and "error" not in result:
         result["engine"] = "llm"
+
+    if isinstance(result, dict) and "error" not in result:
+        anchored = anchor_aspect_by_keywords(feedback_text, result.get("aspects") or [result.get("aspect")])
+        result["aspects"] = anchored
+        result["aspect"] = anchored[0]
+
     return result
 
 

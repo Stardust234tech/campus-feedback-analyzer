@@ -918,7 +918,7 @@ def predict_aspect_sentiment_knn(
                     }
                 )
 
-    if not neighbors:
+    if not neighbors or neighbors[0]["similarity"] < 0.50:
         return None
 
     # If the nearest verified neighbor is a strong semantic match, it takes priority;

@@ -349,7 +349,7 @@ def test_streamlit_app_student_aspect_correction_and_admin_alert(monkeypatch):
     )
 
     at = AppTest.from_file(APP_PATH, default_timeout=30).run()
-    at.text_area(key="student_feedback_input").input("Water leaking from washroom tap in room 204.")
+    at.text_area(key="student_feedback_input").input("Everything in room 204 is broken and dirty.")
     # Step 1: Analyze query
     at.button(key="submit_feedback_btn").click().run()
     assert not at.exception
@@ -478,6 +478,31 @@ def test_streamlit_app_multi_aspect_array_display_and_analytics(monkeypatch):
 
     # 2. Verify Ticket Questionnaire Details displays formatted aspects
     assert any("Classroom, Infrastructure, Electrical & Plumbing" in md.value for md in at.markdown)
+
+
+def test_streamlit_app_faculty_keyword_anchoring_regression(monkeypatch):
+    """Verify that when feedback explicitly mentions 'faculty', Faculty is selected as primary aspect."""
+    mock_res = {
+        "sentiment": "Negative",
+        "aspect": "Classroom",
+        "aspects": ["Classroom", "Faculty", "Academics"],
+        "urgency": "Medium",
+        "theme": "Address faculty grievance",
+    }
+    monkeypatch.setattr("app.analyze_feedback_multimode", lambda text, **kw: mock_res)
+    monkeypatch.setattr("src.llm_engine.analyze_feedback_multimode", lambda text, **kw: mock_res)
+    monkeypatch.setattr("app.get_embedding", lambda text: [0.1] * 384)
+    monkeypatch.setattr("src.embedding_engine.get_embedding", lambda text: [0.1] * 384)
+
+    at = AppTest.from_file(APP_PATH, default_timeout=30).run()
+    at.text_area(key="student_feedback_input").input("faculty is very rude")
+    at.button(key="submit_feedback_btn").click().run()
+    assert not at.exception
+
+    assert at.selectbox(key="confirmed_aspect_selectbox").value == "Faculty"
+    assert at.session_state["ticket_draft"]["predicted_aspect"] == "Faculty"
+    assert at.session_state["ticket_draft"]["analysis"]["aspects"][0] == "Faculty"
+
 
 
 

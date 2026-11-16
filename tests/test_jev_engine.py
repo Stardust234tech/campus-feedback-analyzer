@@ -123,7 +123,7 @@ def test_analyze_feedback_multimode_routing(monkeypatch):
         "src.jev_engine.analyze_feedback_jev",
         lambda text, **kwargs: {
             "sentiment": "Neutral",
-            "aspect": "Admin",
+            "aspect": "Admin & Accounts",
             "urgency": "Low",
             "theme": "Review admin feedback",
             "engine": "jev",
@@ -132,7 +132,7 @@ def test_analyze_feedback_multimode_routing(monkeypatch):
 
     jev_res = analyze_feedback_multimode("Office closed", mode="jev", api_key="abc")
     assert jev_res["engine"] == "jev"
-    assert jev_res["aspect"] == "Admin"
+    assert jev_res["aspect"] == "Admin & Accounts"
 
     # Mode LLM routes to analyze_feedback
     monkeypatch.setattr(

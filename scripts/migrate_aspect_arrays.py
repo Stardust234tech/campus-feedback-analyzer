@@ -70,6 +70,11 @@ def enrich_feedback_aspects(text: str, current_aspect: Any) -> list[str]:
             if "Library" not in detected:
                 detected.append("Library")
 
+    # Clean false-positive Classroom from pure Faculty/Professor feedback
+    if "Faculty" in base_list or _matches_any(["professor", "faculty", "teacher", "sir", "prof", "lecturer", "प्रोफेसर", "பேராசிரியர்"]):
+        if not any(w in t for w in ["projector", "desk", "bench", "blackboard", "whiteboard", "smartboard", "leak", "ceiling", "furniture"]):
+            base_list = [a for a in base_list if a != "Classroom"]
+
     # Add base aspects from existing record
     for b in base_list:
         if b in ASPECTS and b not in detected:
