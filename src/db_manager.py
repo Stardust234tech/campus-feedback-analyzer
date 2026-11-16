@@ -689,6 +689,11 @@ def search_similar_feedback(
                 "metadata": meta,
             }
         )
+
+    # Sort descending by match percentage (highest similarity first)
+    matches.sort(
+        key=lambda r: (-(r["similarity"] if r["similarity"] is not None else -1.0), str(r["id"]))
+    )
     return matches
 
 

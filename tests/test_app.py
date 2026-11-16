@@ -355,4 +355,69 @@ def test_streamlit_app_student_aspect_correction_and_admin_alert(monkeypatch):
     assert stored_rows[0]["aspect"] == "Electrical & Plumbing"
 
 
+def test_streamlit_app_human_verification_dropdowns_auto_update_on_id_change():
+    """Verify that selecting a different Feedback ID updates the sentiment, aspect, and urgency dropdowns."""
+    store_feedback(
+        "The library has plenty of study desks.",
+        "en",
+        {"sentiment": "Positive", "aspect": "Library", "urgency": "Low", "theme": "Good study space"},
+        [0.1] * 384,
+    )
+    store_feedback(
+        "The hostel washroom tap is leaking badly.",
+        "en",
+        {"sentiment": "Negative", "aspect": "Electrical & Plumbing", "urgency": "High", "theme": "Leaking tap"},
+        [0.2] * 384,
+    )
+
+    at = AppTest.from_file(APP_PATH, default_timeout=30).run()
+    assert not at.exception
+
+    # get_all_feedback orders newest first, so ID 2 is initially selected
+    assert at.selectbox(key="verify_sentiment_2").value == "Negative"
+    assert at.selectbox(key="verify_aspect_2").value == "Electrical & Plumbing"
+    assert at.selectbox(key="verify_urgency_2").value == "High"
+
+    # Select older ticket (ID 1)
+    at.selectbox(key="verify_feedback_id").select(1).run()
+    assert not at.exception
+
+    # Verify dropdowns reflect ticket #1's values
+    assert at.selectbox(key="verify_sentiment_1").value == "Positive"
+    assert at.selectbox(key="verify_aspect_1").value == "Library"
+    assert at.selectbox(key="verify_urgency_1").value == "Low"
+
+
+def test_streamlit_app_semantic_search_ranks_descending_by_similarity(monkeypatch):
+    """Verify semantic search displays results strictly in descending order of similarity match."""
+    # Store two records with distinct directional similarities to the query embedding
+    store_feedback(
+        "Low similarity match record",
+        "en",
+        {"sentiment": "Negative", "aspect": "Hostel", "urgency": "Low", "theme": "Minor issue"},
+        [0.0, 1.0] + [0.0] * 382,
+    )
+    store_feedback(
+        "High similarity match record",
+        "en",
+        {"sentiment": "Negative", "aspect": "Hostel", "urgency": "High", "theme": "Water issue"},
+        [1.0, 0.0] + [0.0] * 382,
+    )
+    # Query embedding aligned with record 2
+    monkeypatch.setattr("app.get_embedding", lambda text: [1.0, 0.0] + [0.0] * 382)
+    monkeypatch.setattr("src.embedding_engine.get_embedding", lambda text: [1.0, 0.0] + [0.0] * 382)
+
+    at = AppTest.from_file(APP_PATH, default_timeout=30).run()
+    at.text_input(key="semantic_search_query").input("water problem")
+    at.button(key="semantic_search_btn").click().run()
+    assert not at.exception
+
+    search_result_texts = [md.value for md in at.markdown if "Ticket / Token #" in md.value]
+    assert len(search_result_texts) >= 2
+    # First result should be Ticket #2 (higher match percentage)
+    assert "Ticket / Token #2" in search_result_texts[0]
+    assert "Ticket / Token #1" in search_result_texts[1]
+
+
+
 

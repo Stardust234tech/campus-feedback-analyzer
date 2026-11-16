@@ -694,6 +694,14 @@ def _render_admin_tab() -> None:
             is_misclassified = not bool(current_row.get("classified_correctly", True))
             misclass_reason = str(current_row.get("wrong_classification_reason") or "")
 
+            st.markdown(
+                f"**Ticket #{selected_id}** — "
+                f"**{current_row.get('name', 'Anonymous')}** (`{current_row.get('roll_number', 'N/A')}`) | "
+                f"Dept: `{current_row.get('department', 'N/A')}` | "
+                f"Language: `{current_row.get('language', 'Unknown')}`"
+            )
+            st.info(f"**Student Query:** \"{current_row.get('raw_text', '')}\"")
+
             if is_misclassified:
                 st.warning(
                     f"⚠️ **Misclassification Alert**: This ticket was flagged as wrongly classified by the AI/Student.\n\n"
@@ -706,24 +714,35 @@ def _render_admin_tab() -> None:
             else:
                 ack_misclass = True
 
+            curr_sent_idx = SENTIMENTS.index(current_row["sentiment"]) if current_row["sentiment"] in SENTIMENTS else 0
+            curr_asp_idx = ASPECTS.index(current_row["aspect"]) if current_row["aspect"] in ASPECTS else 0
+            curr_urg_idx = URGENCY_LEVELS.index(current_row["urgency"]) if current_row["urgency"] in URGENCY_LEVELS else 0
+
+            # Reset widget state keys whenever a different ticket ID is selected to ensure clean DB defaults
+            last_id_key = "_last_human_verify_selected_id"
+            if st.session_state.get(last_id_key) != selected_id:
+                st.session_state[last_id_key] = selected_id
+                for k in (f"verify_sentiment_{selected_id}", f"verify_aspect_{selected_id}", f"verify_urgency_{selected_id}"):
+                    st.session_state.pop(k, None)
+
             v_col1, v_col2, v_col3 = st.columns(3)
             new_sentiment = v_col1.selectbox(
                 "Sentiment",
                 options=SENTIMENTS,
-                index=SENTIMENTS.index(current_row["sentiment"]) if current_row["sentiment"] in SENTIMENTS else 0,
-                key="verify_sentiment",
+                index=curr_sent_idx,
+                key=f"verify_sentiment_{selected_id}",
             )
             new_aspect = v_col2.selectbox(
                 "Aspect",
                 options=ASPECTS,
-                index=ASPECTS.index(current_row["aspect"]) if current_row["aspect"] in ASPECTS else 0,
-                key="verify_aspect",
+                index=curr_asp_idx,
+                key=f"verify_aspect_{selected_id}",
             )
             new_urgency = v_col3.selectbox(
                 "Urgency",
                 options=URGENCY_LEVELS,
-                index=URGENCY_LEVELS.index(current_row["urgency"]) if current_row["urgency"] in URGENCY_LEVELS else 0,
-                key="verify_urgency",
+                index=curr_urg_idx,
+                key=f"verify_urgency_{selected_id}",
             )
 
             if not ack_misclass:
@@ -782,12 +801,12 @@ def _render_admin_tab() -> None:
                     aspect=target_aspect,
                     sentiment=target_sentiment,
                     query_text=search_query.strip(),
-                    sort_by="token",
+                    sort_by="similarity",
                 )
             if not matches:
                 st.info("No matching feedback found in the vector database.")
             else:
-                st.write(f"Found **{len(matches)}** matching records (in order of token numbers):")
+                st.write(f"Found **{len(matches)}** matching records (highest match percentage first):")
                 for match in matches:
                     meta = match.get("metadata", {})
                     similarity = match.get("similarity")
@@ -798,7 +817,7 @@ def _render_admin_tab() -> None:
                     name_info = f" | Student: **{meta.get('name')}** ({meta.get('roll_number')})" if meta.get("name") else ""
                     dept_info = f" | Dept: `{meta.get('department')}`" if meta.get("department") else ""
                     st.markdown(
-                        f"**Ticket / Token #{match['id']}** (Match: `{sim_pct}` | "
+                        f"**Ticket / Token #{match['id']}** — **Match: `{sim_pct}`** | "
                         f"Language: `{meta.get('language')}` | "
                         f"Engine: `{engine_badge}`{name_info}{dept_info} | "
                         f"Aspect: `{meta.get('aspect', 'N/A')}` | "
