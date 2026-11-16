@@ -672,8 +672,9 @@ def _render_admin_tab() -> None:
 
         chart_col1, chart_col2 = st.columns(2)
         with chart_col1:
-            st.markdown("**Feedback by Aspect**")
-            st.bar_chart(df["aspect"].value_counts())
+            st.markdown("**Feedback by Aspect (Multi-Aspect Distribution)**")
+            aspect_series = df["aspect"].apply(lambda x: list(x) if isinstance(x, (list, tuple)) else [str(x)]).explode()
+            st.bar_chart(aspect_series.value_counts())
         with chart_col2:
             st.markdown("**Feedback by Sentiment**")
             st.bar_chart(df["sentiment"].value_counts())
@@ -697,8 +698,13 @@ def _render_admin_tab() -> None:
         if "wrong_classification_reason" in df.columns:
             table_cols.append("wrong_classification_reason")
         table_cols.append("raw_text")
+        display_df = df[table_cols].copy()
+        if "aspect" in display_df.columns:
+            display_df["aspect"] = display_df["aspect"].apply(
+                lambda x: ", ".join(x) if isinstance(x, (list, tuple)) else str(x)
+            )
         st.dataframe(
-            df[table_cols],
+            display_df,
             use_container_width=True,
             hide_index=True,
         )
@@ -710,11 +716,12 @@ def _render_admin_tab() -> None:
                 key="view_ticket_detail_id",
             )
             t_row = df[df["id"] == ticket_sel].iloc[0]
+            aspect_str = ", ".join(t_row["aspect"]) if isinstance(t_row.get("aspect"), (list, tuple)) else str(t_row.get("aspect", "N/A"))
             st.markdown(
                 f"**Ticket #{ticket_sel}** — "
                 f"**{t_row.get('name', 'Anonymous')}** (`{t_row.get('roll_number', 'N/A')}`) | "
                 f"Dept: `{t_row.get('department', 'N/A')}` | "
-                f"Aspect: `{t_row.get('aspect', 'N/A')}`"
+                f"Aspect(s): `{aspect_str}`"
             )
             st.write(f"**Initial Query:** {t_row.get('raw_text', '')}")
             d_dict = t_row.get("details_dict", {})
@@ -756,7 +763,8 @@ def _render_admin_tab() -> None:
                 ack_misclass = True
 
             curr_sent_idx = SENTIMENTS.index(current_row["sentiment"]) if current_row["sentiment"] in SENTIMENTS else 0
-            curr_asp_idx = ASPECTS.index(current_row["aspect"]) if current_row["aspect"] in ASPECTS else 0
+            curr_asp_val = current_row["aspect"][0] if isinstance(current_row.get("aspect"), (list, tuple)) and current_row["aspect"] else current_row.get("aspect")
+            curr_asp_idx = ASPECTS.index(curr_asp_val) if curr_asp_val in ASPECTS else 0
             curr_urg_idx = URGENCY_LEVELS.index(current_row["urgency"]) if current_row["urgency"] in URGENCY_LEVELS else 0
 
             # Reset widget state keys whenever a different ticket ID is selected to ensure clean DB defaults
@@ -786,7 +794,7 @@ def _render_admin_tab() -> None:
                 key=f"verify_urgency_{selected_id}",
             )
 
-            existing_asps = parse_aspect_list(current_row.get("aspects") or current_row.get("aspect"))
+            existing_asps = list(current_row["aspect"]) if isinstance(current_row.get("aspect"), (list, tuple)) else parse_aspect_list(current_row.get("aspects") or current_row.get("aspect"))
             sec_admin_defaults = [a for a in existing_asps if a != new_aspect][:2]
             new_secondary = st.multiselect(
                 "Additional Aspects (optional, max 2):",
@@ -868,11 +876,13 @@ def _render_admin_tab() -> None:
                     theme_str = f" | Theme: *{meta.get('theme')}*" if meta.get("theme") else ""
                     name_info = f" | Student: **{meta.get('name')}** ({meta.get('roll_number')})" if meta.get("name") else ""
                     dept_info = f" | Dept: `{meta.get('department')}`" if meta.get("department") else ""
+                    raw_asp = meta.get("aspect", "N/A")
+                    aspect_display = ", ".join(raw_asp) if isinstance(raw_asp, (list, tuple)) else str(raw_asp)
                     st.markdown(
                         f"**Ticket / Token #{match['id']}** — **Match: `{sim_pct}`** | "
                         f"Language: `{meta.get('language')}` | "
                         f"Engine: `{engine_badge}`{name_info}{dept_info} | "
-                        f"Aspect: `{meta.get('aspect', 'N/A')}` | "
+                        f"Aspect(s): `{aspect_display}` | "
                         f"Sentiment: `{meta.get('sentiment', 'N/A')}` | "
                         f"Urgency: `{meta.get('urgency', 'N/A')}` | "
                         f"`{verified_badge}`{theme_str})\n\n"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 from unittest.mock import MagicMock
@@ -787,6 +788,129 @@ def test_predict_aspect_sentiment_knn_empty_and_verified(tmp_path):
     assert pred_it is not None
     assert pred_it["aspect"] == "Internet & IT"
     assert pred_it["sentiment"] == "Negative"
+
+
+def test_aspect_array_schema_and_storage(tmp_path):
+    db_file = tmp_path / "array_test.db"
+    index_file = tmp_path / "array_test.index"
+
+    row_id = store_feedback(
+        "Lecture hall 302 projector broken and wall leaking",
+        "en",
+        {
+            "sentiment": "Negative",
+            "aspect": "Classroom",
+            "aspects": ["Classroom", "Infrastructure", "Electrical & Plumbing"],
+            "urgency": "High",
+            "theme": "Fix lecture hall projector and leak",
+        },
+        [0.8, 0.2, 0.0],
+        db_path=db_file,
+        index_path=index_file,
+    )
+
+    # 1. Verify SQLite raw schema storage
+    conn = sqlite3.connect(str(db_file))
+    conn.row_factory = sqlite3.Row
+    raw_row = conn.execute("SELECT aspect, aspects FROM feedback WHERE id = ?", (row_id,)).fetchone()
+    conn.close()
+
+    assert json.loads(raw_row["aspect"]) == ["Classroom", "Infrastructure", "Electrical & Plumbing"]
+    assert json.loads(raw_row["aspects"]) == ["Classroom", "Infrastructure", "Electrical & Plumbing"]
+
+    # 2. Verify get_all_feedback parses into AspectArray
+    records = get_all_feedback(db_path=db_file)
+    assert len(records) == 1
+    rec = records[0]
+    assert isinstance(rec["aspect"], list)
+    assert len(rec["aspect"]) == 3
+    assert rec["aspect"][0] == "Classroom"
+    assert rec["aspect"][1] == "Infrastructure"
+    assert rec["aspect"][2] == "Electrical & Plumbing"
+    assert rec["aspect_display"] == "Classroom, Infrastructure, Electrical & Plumbing"
+    # Backwards compatibility checks
+    assert rec["aspect"] == "Classroom"
+    assert rec["aspect"] == ["Classroom", "Infrastructure", "Electrical & Plumbing"]
+
+    # 3. Verify FAISS search matches any of the multi-aspect tags
+    res_classroom = search_feedback_faiss(
+        [0.8, 0.2, 0.0],
+        aspect="Classroom",
+        db_path=db_file,
+        index_path=index_file,
+    )
+    assert len(res_classroom) == 1
+    assert res_classroom[0]["id"] == row_id
+
+    res_infra = search_feedback_faiss(
+        [0.8, 0.2, 0.0],
+        aspect="Infrastructure",
+        db_path=db_file,
+        index_path=index_file,
+    )
+    assert len(res_infra) == 1
+    assert res_infra[0]["id"] == row_id
+
+    res_elec = search_feedback_faiss(
+        [0.8, 0.2, 0.0],
+        aspect="Electrical & Plumbing",
+        db_path=db_file,
+        index_path=index_file,
+    )
+    assert len(res_elec) == 1
+    assert res_elec[0]["id"] == row_id
+
+
+def test_migration_script_enriches_single_aspect_rows(tmp_path):
+    from scripts.migrate_aspect_arrays import migrate_database
+
+    db_file = tmp_path / "legacy_migration.db"
+    conn = sqlite3.connect(str(db_file))
+    conn.execute(
+        """
+        CREATE TABLE feedback (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timestamp TEXT NOT NULL,
+            raw_text TEXT NOT NULL,
+            language TEXT NOT NULL,
+            sentiment TEXT,
+            aspect TEXT,
+            aspects TEXT NOT NULL DEFAULT '[]',
+            urgency TEXT,
+            theme TEXT,
+            human_verified INTEGER NOT NULL DEFAULT 0
+        )
+        """
+    )
+    conn.execute(
+        "INSERT INTO feedback (timestamp, raw_text, language, sentiment, aspect, aspects, urgency, theme) "
+        "VALUES ('2026-01-01', 'Mess food served is cold and tasteless', 'en', 'Negative', 'Food', '[]', 'High', 'Mess food')"
+    )
+    conn.execute(
+        "INSERT INTO feedback (timestamp, raw_text, language, sentiment, aspect, aspects, urgency, theme) "
+        "VALUES ('2026-01-01', 'Professor teaches very well in class', 'en', 'Positive', 'Faculty', '[]', 'Low', 'Great teaching')"
+    )
+    conn.commit()
+    conn.close()
+
+    result = migrate_database(db_path=db_file)
+    assert result["total_rows"] == 2
+    assert result["updated_rows"] == 2
+    assert result["multi_aspect_rows"] == 2
+
+    # Check migrated rows in SQLite
+    records = get_all_feedback(db_path=db_file)
+    assert len(records) == 2
+    r_food = [r for r in records if "Mess" in r["raw_text"]][0]
+    r_fac = [r for r in records if "Professor" in r["raw_text"]][0]
+
+    assert len(r_food["aspect"]) >= 2
+    assert "Food" in r_food["aspect"]
+    assert "Hostel" in r_food["aspect"]
+
+    assert len(r_fac["aspect"]) >= 2
+    assert "Faculty" in r_fac["aspect"]
+    assert "Academics" in r_fac["aspect"]
 
 
 

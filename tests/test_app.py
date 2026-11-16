@@ -451,5 +451,34 @@ def test_streamlit_app_semantic_search_ranks_descending_by_similarity(monkeypatc
     assert "Ticket / Token #1" in search_result_texts[1]
 
 
+def test_streamlit_app_multi_aspect_array_display_and_analytics(monkeypatch):
+    """Verify Admin Dashboard renders multi-aspect arrays cleanly in table, charts, and details."""
+    store_feedback(
+        "Lecture hall 302 projector failed and ceiling plaster is leaking",
+        "en",
+        {
+            "sentiment": "Negative",
+            "aspect": "Classroom",
+            "aspects": ["Classroom", "Infrastructure", "Electrical & Plumbing"],
+            "urgency": "High",
+            "theme": "Fix classroom projector",
+        },
+        [0.1] * 384,
+    )
+
+    at = AppTest.from_file(APP_PATH, default_timeout=30).run()
+    assert not at.exception
+
+    # 1. Verify dataframe renders aspect array formatted as clean comma-separated string
+    assert len(at.dataframe) == 1
+    df_val = at.dataframe[0].value
+    assert "aspect" in df_val.columns
+    aspect_display_val = df_val["aspect"].iloc[0]
+    assert "Classroom, Infrastructure, Electrical & Plumbing" in aspect_display_val
+
+    # 2. Verify Ticket Questionnaire Details displays formatted aspects
+    assert any("Classroom, Infrastructure, Electrical & Plumbing" in md.value for md in at.markdown)
+
+
 
 

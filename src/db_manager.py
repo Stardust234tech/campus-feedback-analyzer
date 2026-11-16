@@ -78,6 +78,25 @@ def _to_float_vector(embedding: Sequence[float], *, label: str = "embedding") ->
         raise ValueError(f"{label} must contain only numeric values.") from exc
 
 
+class AspectArray(list):
+    """An array of campus aspects supporting both list operations and legacy string comparisons."""
+
+    def __eq__(self, other: Any) -> bool:
+        if isinstance(other, str):
+            # Backwards compatibility: matches if exact string or matches primary aspect
+            return (len(self) > 0 and self[0] == other) or (str(self) == other)
+        return super().__eq__(other)
+
+    def __hash__(self) -> int:
+        return hash(tuple(self))
+
+    def __str__(self) -> str:
+        return ", ".join(self) if self else "[]"
+
+    def __repr__(self) -> str:
+        return f"AspectArray({super().__repr__()})"
+
+
 def init_relational_db(db_path: str | Path | None = None) -> sqlite3.Connection:
     """Initialize the relational database schema and return an open connection."""
     resolved_path = _resolve_db_path(db_path)
@@ -98,7 +117,7 @@ def init_relational_db(db_path: str | Path | None = None) -> sqlite3.Connection:
             raw_text TEXT NOT NULL,
             language TEXT NOT NULL,
             sentiment TEXT,
-            aspect TEXT,
+            aspect TEXT NOT NULL DEFAULT '[]',
             aspects TEXT NOT NULL DEFAULT '[]',
             urgency TEXT,
             theme TEXT,
@@ -301,7 +320,7 @@ def store_feedback(
     aspects_json = json.dumps(aspects_list, ensure_ascii=False)
 
     sentiment = str(ai_json.get("sentiment") or "Unknown")
-    aspect = primary_aspect
+    aspect = aspects_json
     urgency = str(ai_json.get("urgency") or "Unknown")
     theme = str(ai_json.get("theme") or "")
     resolved_engine = str(engine or ai_json.get("engine") or "llm").strip().lower()
@@ -467,9 +486,17 @@ def get_all_feedback(
         item["human_verified"] = bool(item.get("human_verified", 0))
         item["classified_correctly"] = bool(item.get("classified_correctly", 1))
         item["wrong_classification_reason"] = str(item.get("wrong_classification_reason") or "")
-        item["aspects"] = parse_aspect_list(item.get("aspects") or item.get("aspect"))
-        if not item.get("aspect"):
-            item["aspect"] = item["aspects"][0]
+        
+        # Parse aspect array
+        raw_aspect = item.get("aspect")
+        raw_aspects = item.get("aspects")
+        parsed_aspects = parse_aspect_list(raw_aspects if (raw_aspects and raw_aspects != "[]") else raw_aspect)
+        asp_arr = AspectArray(parsed_aspects)
+        item["aspect"] = asp_arr
+        item["aspects"] = asp_arr
+        item["primary_aspect"] = parsed_aspects[0] if parsed_aspects else "Infrastructure"
+        item["aspect_display"] = ", ".join(parsed_aspects)
+
         if "details" in item and isinstance(item["details"], str):
             try:
                 item["details_dict"] = json.loads(item["details"])
@@ -549,8 +576,9 @@ def search_feedback_faiss(
     candidate_params: list[Any] = []
 
     if aspect and aspect.strip() and aspect.strip().lower() != "all":
-        candidate_conditions.append("aspect = ? COLLATE NOCASE")
-        candidate_params.append(aspect.strip())
+        asp_clean = aspect.strip()
+        candidate_conditions.append("(aspect LIKE ? OR aspects LIKE ? OR aspect = ? COLLATE NOCASE)")
+        candidate_params.extend([f'%"{asp_clean}"%', f'%"{asp_clean}"%', asp_clean])
 
     if effective_sentiment:
         candidate_conditions.append("sentiment = ? COLLATE NOCASE")
@@ -582,7 +610,7 @@ def search_feedback_faiss(
                 continue
             row = cursor.execute(
                 "SELECT id, timestamp, name, roll_number, department, raw_text, language, "
-                "sentiment, aspect, urgency, theme, details, human_verified, "
+                "sentiment, aspect, aspects, urgency, theme, details, human_verified, "
                 "classified_correctly, wrong_classification_reason, engine "
                 "FROM feedback WHERE id = ?",
                 (int(row_id),),
@@ -590,6 +618,11 @@ def search_feedback_faiss(
             if row:
                 sim = float(score)
                 row_keys = row.keys()
+                raw_asp = row["aspect"] if "aspect" in row_keys else None
+                raw_asps = row["aspects"] if "aspects" in row_keys else None
+                from src.llm_engine import parse_aspect_list
+                parsed_aspects = parse_aspect_list(raw_asps if (raw_asps and raw_asps != "[]") else raw_asp)
+                asp_arr = AspectArray(parsed_aspects)
                 results.append(
                     {
                         "id": int(row["id"]),
@@ -602,7 +635,10 @@ def search_feedback_faiss(
                             "department": row["department"] if "department" in row_keys else "",
                             "language": row["language"],
                             "sentiment": row["sentiment"],
-                            "aspect": row["aspect"],
+                            "aspect": asp_arr,
+                            "aspects": asp_arr,
+                            "primary_aspect": parsed_aspects[0] if parsed_aspects else "Infrastructure",
+                            "aspect_display": ", ".join(parsed_aspects),
                             "urgency": row["urgency"],
                             "theme": row["theme"],
                             "details": row["details"] if "details" in row_keys else "{}",
@@ -745,7 +781,7 @@ def mark_feedback_verified(
         new_aspects_json = json.dumps(aspects_list, ensure_ascii=False)
 
         updates = ["human_verified = ?", "sentiment = ?", "aspect = ?", "aspects = ?", "urgency = ?"]
-        params = [1 if verified else 0, new_sentiment, new_aspect, new_aspects_json, new_urgency]
+        params = [1 if verified else 0, new_sentiment, new_aspects_json, new_aspects_json, new_urgency]
         if classified_correctly is not None:
             updates.append("classified_correctly = ?")
             params.append(1 if classified_correctly else 0)
