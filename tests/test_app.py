@@ -265,6 +265,38 @@ def test_streamlit_app_interactive_student_workflow_with_department_and_dynamic_
     assert df_displayed["department"].iloc[0] == "Civil Engineering"
 
 
+def test_streamlit_app_department_specific_subject_filtering(monkeypatch):
+    mock_res = {
+        "sentiment": "Negative",
+        "aspect": "Faculty",
+        "urgency": "Medium",
+        "theme": "Grading delay",
+        "engine": "llm",
+    }
+    monkeypatch.setattr("app.analyze_feedback_multimode", lambda text, **kwargs: mock_res)
+    monkeypatch.setattr("src.llm_engine.analyze_feedback_multimode", lambda text, **kwargs: mock_res)
+
+    at = AppTest.from_file(APP_PATH, default_timeout=30).run()
+    at.text_input(key="student_name_input").input("Bob")
+    at.text_input(key="student_roll_input").input("RA12345678")
+    at.selectbox(key="student_dept_input").select("Civil Engineering")
+    at.text_area(key="student_feedback_input").input("Professor grading is very slow.")
+    at.button(key="submit_feedback_btn").click().run()
+
+    assert not at.exception
+    # Verify initial subject dropdown has Civil Engineering subjects
+    subj_box = at.selectbox(key="form_q_Faculty_subject_name")
+    assert "Concrete Technology & Cement Chemistry" in subj_box.options
+    assert "Data Structures & Algorithms" not in subj_box.options
+
+    # Change faculty department to CSE and rerun
+    at.selectbox(key="form_q_Faculty_faculty_dept").select("Computer Science & Engineering (CSE)").run()
+    assert not at.exception
+    subj_box2 = at.selectbox(key="form_q_Faculty_subject_name")
+    assert "Data Structures & Algorithms" in subj_box2.options
+    assert "Concrete Technology & Cement Chemistry" not in subj_box2.options
+
+
 def test_streamlit_app_evaluation_comparison_mode(monkeypatch):
     monkeypatch.setattr(
         "src.evaluation.compare_engines_evaluation",

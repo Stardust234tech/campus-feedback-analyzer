@@ -56,6 +56,8 @@ from src.llm_engine import (
     analyze_feedback_multimode,
     audit_classification,
     get_aspect_followup_questions,
+    get_subjects_for_department,
+    DEPARTMENT_SUBJECTS,
     parse_aspect_list,
 )
 
@@ -478,7 +480,26 @@ def _render_student_tab() -> None:
             for q in followup_questions:
                 q_key = f"form_q_{confirmed_aspect}_{q['key']}"
                 if q["type"] == "select":
-                    val = st.selectbox(f"{q['label']}", options=q["options"], key=q_key)
+                    opts = list(q.get("options", []))
+                    # Ensure subjects are given strictly in the dropdown of the respective department alone
+                    if q.get("key") == "subject_name":
+                        selected_faculty_dept = st.session_state.get(f"form_q_{confirmed_aspect}_faculty_dept")
+                        active_dept = (
+                            selected_faculty_dept
+                            if (selected_faculty_dept and selected_faculty_dept in DEPARTMENT_SUBJECTS)
+                            else student_department
+                        )
+                        dept_subjects = get_subjects_for_department(active_dept)
+                        opts = [*dept_subjects, "N/A - Not Subject Specific / General"]
+                        if q_key in st.session_state and st.session_state[q_key] not in opts:
+                            st.session_state.pop(q_key, None)
+                    elif q.get("key") == "course_affected":
+                        dept_subjects = get_subjects_for_department(student_department)
+                        opts = [*dept_subjects, "N/A - Not Course Specific / General Academic Issue"]
+                        if q_key in st.session_state and st.session_state[q_key] not in opts:
+                            st.session_state.pop(q_key, None)
+
+                    val = st.selectbox(f"{q['label']}", options=opts, key=q_key)
                 else:
                     val = st.text_input(f"{q['label']} (or N/A)", placeholder=q.get("placeholder", "N/A if not applicable"), key=q_key)
                 answers[q["label"]] = val.strip() if (val and str(val).strip()) else "N/A"

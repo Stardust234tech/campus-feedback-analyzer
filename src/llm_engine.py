@@ -346,18 +346,23 @@ ALL_CAMPUS_SUBJECTS: list[str] = sorted(
 
 
 def get_subjects_for_department(department: str | None) -> list[str]:
-    """Retrieve subjects tailored to the department, or all subjects if unspecified."""
+    """Retrieve subjects tailored strictly to the respective department alone.
+
+    Never returns general campus subjects across all departments.
+    """
     if not department:
-        return ALL_CAMPUS_SUBJECTS
+        return list(DEPARTMENT_SUBJECTS[CAMPUS_DEPARTMENTS[0]])
     dept_clean = str(department).strip()
-    return DEPARTMENT_SUBJECTS.get(dept_clean, ALL_CAMPUS_SUBJECTS)
+    if dept_clean in DEPARTMENT_SUBJECTS:
+        return list(DEPARTMENT_SUBJECTS[dept_clean])
+    return list(DEPARTMENT_SUBJECTS[CAMPUS_DEPARTMENTS[0]])
 
 
 ASPECT_FOLLOWUP_QUESTIONS: dict[str, list[dict[str, Any]]] = {
     "Faculty": [
         {"key": "faculty_name", "label": "Faculty Name", "type": "text", "placeholder": "e.g. Dr. Ramesh Kumar (or N/A)"},
         {"key": "faculty_dept", "label": "Faculty Department", "type": "select", "options": [*CAMPUS_DEPARTMENTS, "N/A - General / Inter-departmental"]},
-        {"key": "subject_name", "label": "Course / Subject Name", "type": "select", "options": [*ALL_CAMPUS_SUBJECTS, "N/A - Not Subject Specific / General"]},
+        {"key": "subject_name", "label": "Course / Subject Name", "type": "select", "options": [*DEPARTMENT_SUBJECTS[CAMPUS_DEPARTMENTS[0]], "N/A - Not Subject Specific / General"]},
         {"key": "timeframe", "label": "How long or often has this occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
         {"key": "grievance_nature", "label": "Specific Nature of Issue", "type": "select", "options": ["Rude / unprofessional behavior", "Teaching clarity / pace issue", "Attendance discrepancy", "Biased / delayed grading", "Other / N/A"]},
     ],
@@ -391,7 +396,7 @@ ASPECT_FOLLOWUP_QUESTIONS: dict[str, list[dict[str, Any]]] = {
     ],
     "Academics": [
         {"key": "degree_sem", "label": "Degree & Semester", "type": "text", "placeholder": "e.g. B.Tech 5th Semester (or N/A)"},
-        {"key": "course_affected", "label": "Affected Subject or Course Code", "type": "select", "options": [*ALL_CAMPUS_SUBJECTS, "N/A - Not Course Specific / General Academic Issue"]},
+        {"key": "course_affected", "label": "Affected Subject or Course Code", "type": "select", "options": [*DEPARTMENT_SUBJECTS[CAMPUS_DEPARTMENTS[0]], "N/A - Not Course Specific / General Academic Issue"]},
         {"key": "academic_issue", "label": "Category of Academic Grievance", "type": "select", "options": ["Timetable clash", "Syllabus not completed on time", "Attendance tracking discrepancy", "Exam scheduling clash", "Lab session shortage", "Other / N/A"]},
         {"key": "timeframe", "label": "How long or often has this occurred?", "type": "select", "options": OCCURRENCE_TIMEFRAME_OPTIONS},
         {"key": "rep_informed", "label": "Has Class Representative / HOD been informed?", "type": "select", "options": ["No", "Yes - In discussion", "Yes - Unresolved", "N/A - Not Applicable"]},
@@ -463,17 +468,21 @@ def get_aspect_followup_questions(
     cleaned = _ASPECT_LOOKUP.get(str(aspect).strip().lower(), "Infrastructure")
     base_qs = ASPECT_FOLLOWUP_QUESTIONS.get(cleaned, ASPECT_FOLLOWUP_QUESTIONS["Infrastructure"])
 
-    dept_subjects = get_subjects_for_department(department) if department else None
+    target_dept = (
+        str(department).strip()
+        if (department and str(department).strip() in DEPARTMENT_SUBJECTS)
+        else CAMPUS_DEPARTMENTS[0]
+    )
+    dept_subjects = get_subjects_for_department(target_dept)
 
     tailored_qs: list[dict[str, Any]] = []
     for q in base_qs:
         q_copy = dict(q)
-        # Dynamically tailor subject options based on the student's department
-        if q_copy.get("key") in ("subject_name", "course_affected") and dept_subjects:
-            s_options = list(dept_subjects)
-            if "N/A - Not Subject Specific / General" not in s_options:
-                s_options.append("N/A - Not Subject Specific / General")
-            q_copy["options"] = s_options
+        # Dynamically tailor subject options strictly based on the respective department alone
+        if q_copy.get("key") == "subject_name":
+            q_copy["options"] = [*dept_subjects, "N/A - Not Subject Specific / General"]
+        elif q_copy.get("key") == "course_affected":
+            q_copy["options"] = [*dept_subjects, "N/A - Not Course Specific / General Academic Issue"]
         if q_copy.get("key") == "faculty_dept" and department and department in CAMPUS_DEPARTMENTS:
             # Place student's own department first in dropdown for convenience
             other_depts = [d for d in CAMPUS_DEPARTMENTS if d != department]

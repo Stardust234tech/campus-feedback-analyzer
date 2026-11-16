@@ -357,6 +357,30 @@ def test_campus_departments_and_tailored_subjects():
     assert "Data Structures & Algorithms" in course_q["options"]
     assert "Concrete Technology & Cement Chemistry" not in course_q["options"]
 
+    # Verify that get_subjects_for_department never returns general subjects when department is None
+    default_subjs = get_subjects_for_department(None)
+    assert default_subjs == list(DEPARTMENT_SUBJECTS[CAMPUS_DEPARTMENTS[0]])
+    assert "Concrete Technology & Cement Chemistry" not in default_subjs
+
+    # Verify every department returns only its own subjects
+    for dept in CAMPUS_DEPARTMENTS:
+        dept_subjs = get_subjects_for_department(dept)
+        assert dept_subjs == list(DEPARTMENT_SUBJECTS[dept])
+        assert len(dept_subjs) > 0
+        # Subject list must not be the combined campus subjects
+        assert len(dept_subjs) < sum(len(s) for s in DEPARTMENT_SUBJECTS.values())
+
+    # Verify follow-up questions when department is None still defaults to a single department, not general subjects
+    unspec_faculty_qs = get_aspect_followup_questions("Faculty", department=None)
+    unspec_subj_q = [q for q in unspec_faculty_qs if q["key"] == "subject_name"][0]
+    assert "Concrete Technology & Cement Chemistry" not in unspec_subj_q["options"]
+    assert "Data Structures & Algorithms" in unspec_subj_q["options"]
+
+    unspec_acad_qs = get_aspect_followup_questions("Academics", department=None)
+    unspec_course_q = [q for q in unspec_acad_qs if q["key"] == "course_affected"][0]
+    assert "Concrete Technology & Cement Chemistry" not in unspec_course_q["options"]
+    assert "Data Structures & Algorithms" in unspec_course_q["options"]
+
 
 def test_audit_classification_matching_and_conflict():
     from src.llm_engine import audit_classification
