@@ -15,8 +15,12 @@ from pathlib import Path
 import time
 from typing import Any
 
+import numpy as np
 import pandas as pd
-from sklearn.metrics import accuracy_score, f1_score
+from sklearn.metrics import accuracy_score, f1_score, jaccard_score
+from sklearn.preprocessing import MultiLabelBinarizer
+
+from src.llm_engine import ASPECTS, parse_aspect_list
 
 DEFAULT_TEST_DATASET_PATH = Path("data/human_labelled_test.csv")
 DEFAULT_EVAL_CACHE_PATH = Path("data/jev_eval_cache.json")
@@ -29,6 +33,18 @@ def _clean_label(value: Any) -> str:
         return "Unknown"
     cleaned = str(value).strip()
     return cleaned if cleaned else "Unknown"
+
+
+def _is_multilabel_sequence(seq: Sequence[Any]) -> bool:
+    """Detect whether a sequence of labels contains multi-label arrays or comma-delimited aspect lists."""
+    for item in seq:
+        if isinstance(item, (list, tuple, set)):
+            return True
+        if isinstance(item, str):
+            s = item.strip()
+            if (s.startswith("[") and s.endswith("]")) or ("," in s and not s.startswith("http")):
+                return True
+    return False
 
 
 def load_eval_cache(cache_path: str | Path | None = None) -> dict[str, Any]:
@@ -104,6 +120,59 @@ def calculate_metrics(
         raise ValueError(
             "true_labels, predicted_labels, and languages must have the same length."
         )
+
+    # Check if this evaluation is multi-label (e.g. aspect classification with arrays)
+    if _is_multilabel_sequence(true_list) or _is_multilabel_sequence(pred_list):
+        true_lists = [parse_aspect_list(v) for v in true_list]
+        pred_lists = [parse_aspect_list(v) for v in pred_list]
+
+        mlb = MultiLabelBinarizer(classes=list(ASPECTS))
+        y_true = mlb.fit_transform(true_lists)
+        y_pred = mlb.transform(pred_lists)
+
+        global_f1 = float(f1_score(y_true, y_pred, average="macro", zero_division=0))
+        # Jaccard sample score computes average intersection-over-union per sample
+        global_accuracy = float(jaccard_score(y_true, y_pred, average="samples", zero_division=0))
+
+        class_f1_arr = f1_score(y_true, y_pred, average=None, zero_division=0)
+        class_breakdown = {
+            cls_name: round(float(score), 3)
+            for cls_name, score in zip(mlb.classes_, class_f1_arr)
+        }
+
+        lang_scores: dict[str, float] = {}
+        lang_details: dict[str, dict[str, float | int]] = {}
+        clean_langs = [_clean_label(v) for v in lang_list]
+        langs_array = np.array(clean_langs)
+
+        for lang in sorted(list(set(clean_langs))):
+            mask = langs_array == lang
+            sub_true = y_true[mask]
+            sub_pred = y_pred[mask]
+            sub_f1 = float(f1_score(sub_true, sub_pred, average="macro", zero_division=0))
+            sub_acc = float(jaccard_score(sub_true, sub_pred, average="samples", zero_division=0))
+            lang_scores[lang] = round(sub_f1, 3)
+            lang_details[lang] = {
+                "f1": round(sub_f1, 3),
+                "accuracy": round(sub_acc, 3),
+                "support": int(mask.sum()),
+            }
+
+        best_language = max(lang_scores, key=lang_scores.get) if lang_scores else "en"
+        worst_language = min(lang_scores, key=lang_scores.get) if lang_scores else "en"
+        max_language_gap = float(round(lang_scores[best_language] - lang_scores[worst_language], 3))
+
+        return {
+            "global_f1": round(global_f1, 3),
+            "global_accuracy": round(global_accuracy, 3),
+            "class_breakdown": class_breakdown,
+            "language_breakdown": lang_scores,
+            "language_details": lang_details,
+            "max_language_gap": max_language_gap,
+            "best_language": best_language,
+            "worst_language": worst_language,
+            "total_samples": int(len(true_list)),
+        }
 
     df = pd.DataFrame(
         {
@@ -246,22 +315,27 @@ def evaluate_predictions(
         item.get("sentiment") if isinstance(item, dict) else None for item in pred_list
     ]
     pred_aspects = [
-        item.get("aspect") if isinstance(item, dict) else None for item in pred_list
+        item.get("aspects") or item.get("aspect") if isinstance(item, dict) else None for item in pred_list
     ]
 
     misclassifications: list[dict[str, Any]] = []
     for i, (_, row) in enumerate(ground_truth.iterrows()):
-        p_asp = _clean_label(pred_aspects[i]) if i < len(pred_aspects) else "Unknown"
-        p_sent = _clean_label(pred_sentiments[i]) if i < len(pred_sentiments) else "Unknown"
-        t_asp = _clean_label(row.get("aspect"))
+        t_aspects = parse_aspect_list(row.get("aspect"))
+        p_aspects = parse_aspect_list(pred_aspects[i]) if i < len(pred_aspects) else ["Unknown"]
         t_sent = _clean_label(row.get("sentiment"))
-        if p_asp != t_asp or p_sent != t_sent:
+        p_sent = _clean_label(pred_sentiments[i]) if i < len(pred_sentiments) else "Unknown"
+
+        # Aspect is mismatched only if there is zero overlap between true and predicted aspects
+        aspect_mismatch = not bool(set(t_aspects).intersection(set(p_aspects)))
+        sentiment_mismatch = (p_sent != t_sent)
+
+        if aspect_mismatch or sentiment_mismatch:
             misclassifications.append(
                 {
                     "text": str(row.get("raw_text", "")),
                     "language": str(row.get("language", "")),
-                    "true_aspect": t_asp,
-                    "pred_aspect": p_asp,
+                    "true_aspect": ", ".join(t_aspects),
+                    "pred_aspect": ", ".join(p_aspects),
                     "true_sentiment": t_sent,
                     "pred_sentiment": p_sent,
                 }

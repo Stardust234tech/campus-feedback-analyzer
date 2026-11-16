@@ -64,6 +64,7 @@ def test_init_relational_db_creates_schema(tmp_path):
         "language",
         "sentiment",
         "aspect",
+        "aspects",
         "urgency",
         "theme",
         "details",

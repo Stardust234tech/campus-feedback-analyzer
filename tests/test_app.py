@@ -162,27 +162,27 @@ def test_streamlit_app_semantic_search_and_evaluation(monkeypatch):
     )
     monkeypatch.setattr("app.get_embedding", lambda text: [0.1] * 384)
     monkeypatch.setattr("src.embedding_engine.get_embedding", lambda text: [0.1] * 384)
-    monkeypatch.setattr(
-        "src.evaluation.evaluate_csv",
-        lambda path: {
-            "total_samples": 15,
-            "error_count": 0,
-            "sentiment": {
-                "global_f1": 0.90,
-                "language_breakdown": {"en": 1.0, "hi": 0.9, "ta": 0.8},
-                "max_language_gap": 0.2,
-                "best_language": "en",
-                "worst_language": "ta",
-            },
-            "aspect": {
-                "global_f1": 0.88,
-                "language_breakdown": {"en": 0.95, "hi": 0.9, "ta": 0.8},
-                "max_language_gap": 0.15,
-                "best_language": "en",
-                "worst_language": "ta",
-            },
+    eval_mock = {
+        "total_samples": 15,
+        "error_count": 0,
+        "sentiment": {
+            "global_f1": 0.90,
+            "language_breakdown": {"en": 1.0, "hi": 0.9, "ta": 0.8},
+            "max_language_gap": 0.2,
+            "best_language": "en",
+            "worst_language": "ta",
         },
-    )
+        "aspect": {
+            "global_f1": 0.88,
+            "language_breakdown": {"en": 0.95, "hi": 0.9, "ta": 0.8},
+            "max_language_gap": 0.15,
+            "best_language": "en",
+            "worst_language": "ta",
+        },
+    }
+    monkeypatch.setattr("src.evaluation.evaluate_csv", lambda path: eval_mock)
+    monkeypatch.setattr("src.evaluation.evaluate_engine", lambda *args, **kwargs: eval_mock)
+    monkeypatch.setattr("app.evaluate_engine", lambda *args, **kwargs: eval_mock)
 
     at = AppTest.from_file(APP_PATH, default_timeout=30).run()
     at.text_input(key="semantic_search_query").input("internet problem")

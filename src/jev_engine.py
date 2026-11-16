@@ -182,7 +182,23 @@ def analyze_feedback_jev(
         sentiment = _SENTIMENT_LOOKUP.get(raw_sent, "Neutral")
 
         raw_aspect = str(answers.get("aspect", {}).get("choice") or "").strip().lower()
-        aspect = _ASPECT_LOOKUP.get(raw_aspect, "Admin")
+        aspect_val = _ASPECT_LOOKUP.get(raw_aspect, "Infrastructure")
+
+        from src.llm_engine import parse_aspect_list
+        detected_aspects = [aspect_val]
+        # Enrich multi-aspects from text if obvious secondary aspect is present
+        lower_t = cleaned_text.lower()
+        if aspect_val == "Faculty" and any(w in lower_t for w in ("academics", "course", "syllabus", "subject", "teach")):
+            detected_aspects.append("Academics")
+        elif aspect_val == "Hostel" and any(w in lower_t for w in ("wifi", "internet", "net")):
+            detected_aspects.append("Internet & IT")
+        elif aspect_val == "Hostel" and any(w in lower_t for w in ("water", "tap", "bathroom", "plumbing", "fan", "light")):
+            detected_aspects.append("Electrical & Plumbing")
+        elif aspect_val == "Library" and any(w in lower_t for w in ("ac", "air conditioning", "fan", "light")):
+            detected_aspects.append("Electrical & Plumbing")
+
+        aspects = parse_aspect_list(detected_aspects)
+        aspect = aspects[0]
 
         raw_urgency = str(answers.get("urgency", {}).get("choice") or "").strip().lower()
         urgency = _URGENCY_LOOKUP.get(raw_urgency, "Low")
@@ -192,6 +208,7 @@ def analyze_feedback_jev(
         return {
             "sentiment": sentiment,
             "aspect": aspect,
+            "aspects": aspects,
             "urgency": urgency,
             "theme": theme,
             "engine": "jev",

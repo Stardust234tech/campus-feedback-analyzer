@@ -14,7 +14,7 @@ from typing import Any, Literal
 
 from dotenv import load_dotenv
 import ollama
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 DEFAULT_OLLAMA_MODEL = "qwen2.5:1.5b"
 DEFAULT_OLLAMA_HOST = "http://localhost:11434"
@@ -58,6 +58,51 @@ _URGENCY_LOOKUP = {value.lower(): value for value in URGENCY_LEVELS}
 
 _CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 
+
+def parse_aspect_list(value: Any, max_items: int = 3) -> list[str]:
+    """Parse and normalize an aspect or list of aspects to 1-3 valid campus aspects.
+
+    Supports strings, JSON array strings, comma/semicolon delimited strings, and sequences.
+    Always returns between 1 and `max_items` valid aspects from `ASPECTS`.
+    """
+    if value is None:
+        return ["Infrastructure"]
+
+    raw_items: list[Any] = []
+    if isinstance(value, (list, tuple, set)):
+        raw_items = list(value)
+    elif isinstance(value, str):
+        cleaned = value.strip()
+        if cleaned.startswith("[") and cleaned.endswith("]"):
+            try:
+                loaded = json.loads(cleaned)
+                if isinstance(loaded, list):
+                    raw_items = loaded
+            except Exception:
+                pass
+        if not raw_items:
+            parts = re.split(r"[,;/]+", cleaned)
+            raw_items = [p.strip() for p in parts if p.strip()]
+
+    matched: list[str] = []
+    for item in raw_items:
+        if not isinstance(item, str):
+            continue
+        c = item.strip().lower()
+        canonical = _ASPECT_LOOKUP.get(c)
+        if canonical and canonical in ASPECTS and canonical not in matched:
+            matched.append(canonical)
+            if len(matched) >= max_items:
+                break
+
+    if not matched and isinstance(value, str):
+        c = value.strip().lower()
+        if c in _ASPECT_LOOKUP:
+            matched.append(_ASPECT_LOOKUP[c])
+
+    return matched if matched else ["Infrastructure"]
+
+
 SYSTEM_PROMPT = """You are an AI campus feedback classifier.
 The student feedback may be written in:
 - English
@@ -74,17 +119,19 @@ Understand Romanized Hindi (Hinglish) and Romanized Tamil (Tanglish) vocabulary 
 
 Analyze the feedback and classify it strictly into the following JSON fields:
 - sentiment: Must be exactly one of "Positive", "Negative", or "Neutral". Broken or damaged equipment/furniture complaints are Negative.
-- aspect: Must be exactly one of the 10 predefined campus aspects:
-  * "Food" (mess food, canteens, cafeterias, meal quality, hygiene, dining)
-  * "Hostel" (dorms, hostel room stay, roommate issues, night curfew, dorm rules)
-  * "Academics" (courses, syllabus, attendance, timetable, curriculum, exams, grading)
+- aspects: A JSON array of 1 to 3 applicable campus aspects (most relevant first), chosen strictly from the 10 predefined campus aspects:
   * "Faculty" (professors, teaching clarity, teacher attitude, lectures, doubts)
+  * "Academics" (courses, syllabus, attendance, timetable, curriculum, exams, grading)
+  * "Hostel" (dorms, hostel room stay, roommate issues, night curfew, dorm rules)
+  * "Food" (mess food, canteens, cafeterias, meal quality, hygiene, dining)
   * "Infrastructure" (classrooms, furniture, tables, chairs, desks, benches, campus buildings, roads)
   * "Electrical & Plumbing" (fans, lights, AC, power outages, water supply, washrooms, flush, taps)
   * "Internet & IT" (Wi-Fi, LAN, college portal, lab computers, network downtime)
   * "Library" (library books, quiet study hall, digital resources, access)
   * "Transport" (college buses, vans, shuttles, campus parking)
   * "Admin & Accounts" (fees, receipts, ID cards, certificates, scholarships, office administration)
+  (Examples with multiple aspects: 'professors teach well' -> ["Faculty", "Academics"]; 'hostel wifi is down' -> ["Hostel", "Internet & IT"]; 'library AC broken' -> ["Library", "Electrical & Plumbing"]).
+- aspect: The single primary campus aspect (must match the first item in 'aspects').
 - urgency: Must be exactly one of "Low", "Medium", or "High" (High for safety, health, prolonged outages, or severe disruption; Medium for recurring/moderate issues; Low for minor complaints or positive feedback).
 - theme: A concise 3-5 word actionable summary written in English, regardless of the input language (e.g. 'Repair broken campus furniture').
 
@@ -364,20 +411,13 @@ class FeedbackAnalysis(BaseModel):
         ...,
         description="Overall sentiment expressed in the student feedback.",
     )
-    aspect: Literal[
-        "Food",
-        "Hostel",
-        "Academics",
-        "Faculty",
-        "Infrastructure",
-        "Electrical & Plumbing",
-        "Internet & IT",
-        "Library",
-        "Transport",
-        "Admin & Accounts",
-    ] = Field(
+    aspect: str = Field(
         ...,
         description="Primary campus aspect addressed by the feedback from the 10 predefined categories.",
+    )
+    aspects: list[str] = Field(
+        default_factory=list,
+        description="1 to 3 applicable campus aspects (most dominant first).",
     )
     urgency: Literal["Low", "Medium", "High"] = Field(
         ...,
@@ -389,36 +429,32 @@ class FeedbackAnalysis(BaseModel):
         description="A concise 3-5 word actionable summary in English.",
     )
 
-    @field_validator("sentiment", mode="before")
+    @model_validator(mode="before")
     @classmethod
-    def _normalize_sentiment(cls, value: Any) -> Any:
-        if isinstance(value, str):
-            normalized = value.strip()
-            return _SENTIMENT_LOOKUP.get(normalized.lower(), normalized)
-        return value
+    def _reconcile_fields(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            # Normalize sentiment
+            s = data.get("sentiment")
+            if isinstance(s, str):
+                data["sentiment"] = _SENTIMENT_LOOKUP.get(s.strip().lower(), s.strip())
 
-    @field_validator("aspect", mode="before")
-    @classmethod
-    def _normalize_aspect(cls, value: Any) -> Any:
-        if isinstance(value, str):
-            normalized = value.strip()
-            return _ASPECT_LOOKUP.get(normalized.lower(), normalized)
-        return value
+            # Normalize aspects (both 'aspects' and 'aspect')
+            raw_aspects = data.get("aspects")
+            raw_aspect = data.get("aspect")
+            parsed = parse_aspect_list(raw_aspects if raw_aspects is not None else raw_aspect)
+            data["aspects"] = parsed
+            data["aspect"] = parsed[0]
 
-    @field_validator("urgency", mode="before")
-    @classmethod
-    def _normalize_urgency(cls, value: Any) -> Any:
-        if isinstance(value, str):
-            normalized = value.strip()
-            return _URGENCY_LOOKUP.get(normalized.lower(), normalized)
-        return value
+            # Normalize urgency
+            u = data.get("urgency")
+            if isinstance(u, str):
+                data["urgency"] = _URGENCY_LOOKUP.get(u.strip().lower(), u.strip())
 
-    @field_validator("theme", mode="before")
-    @classmethod
-    def _normalize_theme(cls, value: Any) -> Any:
-        if isinstance(value, str):
-            return " ".join(value.strip().split())
-        return value
+            # Normalize theme
+            t = data.get("theme")
+            if isinstance(t, str):
+                data["theme"] = " ".join(t.strip().split())
+        return data
 
 
 def _get_ollama_config(
@@ -569,8 +605,8 @@ def analyze_feedback_multimode(
 
 def audit_classification(
     raw_text: str,
-    predicted_aspect: str,
-    confirmed_aspect: str,
+    predicted_aspect: str | list[str],
+    confirmed_aspect: str | list[str],
     *,
     details: dict[str, Any] | None = None,
     model: str | None = None,
@@ -579,18 +615,22 @@ def audit_classification(
 ) -> tuple[int, str]:
     """Audit whether the aspect was classified correctly and provide a concise reason if wrong.
 
-    If confirmed_aspect matches predicted_aspect (case-insensitive), returns (1, "").
+    If confirmed_aspect overlaps with predicted_aspect (case-insensitive), returns (1, "").
     If confirmed_aspect differs from predicted_aspect, queries the LLM (or falls back to rule-based explanation)
     to generate a concise 1-2 sentence explanation of why the initial prediction was inaccurate.
 
     Returns:
         (classified_correctly [0 or 1], wrong_classification_reason [str])
     """
-    clean_pred = str(predicted_aspect or "").strip()
-    clean_conf = str(confirmed_aspect or "").strip()
+    preds = parse_aspect_list(predicted_aspect)
+    confs = parse_aspect_list(confirmed_aspect)
 
-    if clean_pred.lower() == clean_conf.lower():
+    # If primary confirmed matches primary predicted, or any confirmed aspect is in predicted aspects:
+    if any(c in preds for c in confs):
         return 1, ""
+
+    clean_pred = ", ".join(preds)
+    clean_conf = ", ".join(confs)
 
     fallback_reason = (
         f"Initial AI classified this query as '{clean_pred}', "

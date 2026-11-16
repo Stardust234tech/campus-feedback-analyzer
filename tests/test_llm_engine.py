@@ -51,6 +51,7 @@ def test_analyze_feedback_valid_english():
     assert result == {
         "sentiment": "Negative",
         "aspect": "Hostel",
+        "aspects": ["Hostel"],
         "urgency": "High",
         "theme": "Restore hostel Wi-Fi quickly",
     }
@@ -78,6 +79,7 @@ def test_analyze_feedback_normalizes_casing_and_fences():
     assert result == {
         "sentiment": "Positive",
         "aspect": "Academics",
+        "aspects": ["Academics"],
         "urgency": "Low",
         "theme": "Praise engaging lectures",
     }
@@ -99,9 +101,28 @@ def test_analyze_feedback_supports_sdk_response_object():
     assert result == {
         "sentiment": "Neutral",
         "aspect": "Admin & Accounts",
+        "aspects": ["Admin & Accounts"],
         "urgency": "Medium",
         "theme": "Clarify exam registration deadline",
     }
+
+
+def test_analyze_feedback_supports_multi_aspect_array():
+    mock_client = MagicMock()
+    mock_client.chat.return_value = {
+        "message": {
+            "content": (
+                '{"sentiment": "Positive", "aspects": ["Faculty", "Academics"], '
+                '"urgency": "Low", "theme": "Appreciate clear teaching"}'
+            )
+        }
+    }
+
+    result = analyze_feedback("Professor teaches very clearly.", client=mock_client)
+
+    assert result["aspect"] == "Faculty"
+    assert result["aspects"] == ["Faculty", "Academics"]
+    assert result["sentiment"] == "Positive"
 
 
 def test_analyze_feedback_reads_env_config(monkeypatch):

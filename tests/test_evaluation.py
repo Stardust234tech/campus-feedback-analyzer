@@ -22,7 +22,7 @@ from src.evaluation import (
     load_labelled_dataset,
     save_eval_cache,
 )
-from src.llm_engine import ASPECTS, SENTIMENTS, URGENCY_LEVELS
+from src.llm_engine import ASPECTS, SENTIMENTS, URGENCY_LEVELS, parse_aspect_list
 
 
 def _ollama_is_ready(model: str, host: str) -> bool:
@@ -98,11 +98,12 @@ def test_calculate_metrics_validates_inputs(true_labels, pred_labels, languages)
 def test_human_labelled_test_dataset_schema_and_balance():
     df = load_labelled_dataset(DEFAULT_TEST_DATASET_PATH)
 
-    assert len(df) == 25
+    assert len(df) == 50
     assert set(df["language"].unique()) == {"en", "hi", "ta", "he", "te"}
-    assert (df["language"].value_counts() == 5).all()
+    assert (df["language"].value_counts() == 10).all()
     assert set(df["sentiment"].unique()).issubset(set(SENTIMENTS))
-    assert set(df["aspect"].unique()).issubset(set(ASPECTS))
+    all_aspects = {asp for raw in df["aspect"] for asp in parse_aspect_list(raw)}
+    assert all_aspects.issubset(set(ASPECTS))
     assert set(df["urgency"].unique()).issubset(set(URGENCY_LEVELS))
     assert df["raw_text"].astype(str).str.strip().ne("").all()
     assert df["theme"].astype(str).str.strip().ne("").all()
@@ -264,11 +265,24 @@ def test_get_combined_evaluation_dataset_with_db(tmp_path):
     )
 
     base_only = get_combined_evaluation_dataset(include_verified_db=False, db_path=db_file)
-    assert len(base_only) == 25
+    assert len(base_only) == 50
 
     combined = get_combined_evaluation_dataset(include_verified_db=True, db_path=db_file)
-    assert len(combined) == 26
+    assert len(combined) == 51
     assert any("Mess dinner food" in text for text in combined["raw_text"])
+
+
+def test_calculate_metrics_multi_label_aspect():
+    true_aspects = [["Faculty", "Academics"], ["Hostel"], ["Library", "Electrical & Plumbing"]]
+    pred_aspects = [["Faculty"], ["Hostel", "Internet & IT"], ["Library", "Electrical & Plumbing"]]
+    langs = ["en", "hi", "ta"]
+
+    report = calculate_metrics(true_aspects, pred_aspects, langs)
+    assert 0.0 < report["global_f1"] <= 1.0
+    assert 0.0 < report["global_accuracy"] <= 1.0
+    assert "Faculty" in report["class_breakdown"]
+    assert "Hostel" in report["class_breakdown"]
+    assert report["total_samples"] == 3
 
 
 def test_evaluate_engine_and_compare_mocked(tmp_path):

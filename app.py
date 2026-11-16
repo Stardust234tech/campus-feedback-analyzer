@@ -37,6 +37,7 @@ from src.evaluation import (
     evaluate_engine,
     get_combined_evaluation_dataset,
     load_eval_cache,
+    load_labelled_dataset,
 )
 from src.jev_engine import (
     DEFAULT_JEV_ENDPOINT,
@@ -55,6 +56,7 @@ from src.llm_engine import (
     analyze_feedback_multimode,
     audit_classification,
     get_aspect_followup_questions,
+    parse_aspect_list,
 )
 
 DetectorFactory.seed = 0
@@ -234,8 +236,11 @@ def process_feedback_submission(
         prefix = "JEV analysis" if chosen_mode == "jev" else "Local LLM analysis"
         raise ValueError(f"{prefix} failed: {ai_results['error']}")
 
-    if confirmed_aspect and str(confirmed_aspect).strip():
-        ai_results["aspect"] = confirmed_aspect.strip()
+    if confirmed_aspect:
+        from src.llm_engine import parse_aspect_list
+        parsed_asps = parse_aspect_list(confirmed_aspect)
+        ai_results["aspect"] = parsed_asps[0]
+        ai_results["aspects"] = parsed_asps
 
     # Build an enriched text embedding that includes the confirmed aspect and details
     details_blob = ""
@@ -410,6 +415,7 @@ def _render_student_tab() -> None:
                 # If k-NN returned verified predictions, use them for language-agnostic aspect and sentiment
                 if knn_pred:
                     ai_results["aspect"] = knn_pred["aspect"]
+                    ai_results["aspects"] = knn_pred.get("aspects") or [knn_pred["aspect"]]
                     ai_results["sentiment"] = knn_pred["sentiment"]
                     ai_results["knn_confidence"] = knn_pred["confidence"]
 
@@ -434,8 +440,9 @@ def _render_student_tab() -> None:
         st.divider()
         st.markdown("### 📋 Step 2: Confirm Aspect & Answer Follow-up Questions")
         pred_aspect = draft["predicted_aspect"]
+        pred_aspects_display = ", ".join(draft["analysis"].get("aspects") or [pred_aspect])
         st.info(
-            f"🤖 **Initial AI Prediction**: Aspect = **`{pred_aspect}`** | "
+            f"🤖 **Initial AI Prediction**: Aspect(s) = **`{pred_aspects_display}`** | "
             f"Sentiment = **`{draft['analysis'].get('sentiment')}`** | "
             f"Urgency = **`{draft['analysis'].get('urgency')}`**"
         )
@@ -443,12 +450,25 @@ def _render_student_tab() -> None:
         with st.container():
             aspect_idx = ASPECTS.index(pred_aspect) if pred_aspect in ASPECTS else 0
             confirmed_aspect = st.selectbox(
-                "1. Confirm Complaint Aspect (AI Predicted — edit dropdown if incorrect)*",
+                "1. Confirm Primary Aspect (AI Predicted — edit dropdown if incorrect)*",
                 options=ASPECTS,
                 index=aspect_idx,
                 key="confirmed_aspect_selectbox",
                 help="Crucial question: establishing the exact aspect ensures 100% accurate search and department routing.",
             )
+
+            # Optional multi-aspect selection (up to 2 additional aspects for max 3 total)
+            pred_aspects_list = draft["analysis"].get("aspects") or [pred_aspect]
+            sec_defaults = [a for a in pred_aspects_list if a != confirmed_aspect and a in ASPECTS][:2]
+            confirmed_secondary = st.multiselect(
+                "Additional Related Aspects (optional, max 2):",
+                options=[a for a in ASPECTS if a != confirmed_aspect],
+                default=sec_defaults,
+                max_selections=2,
+                key="confirmed_secondary_aspects",
+                help="Select additional aspects if this complaint touches multiple domains (e.g., Hostel + Wi-Fi).",
+            )
+            all_confirmed_aspects = [confirmed_aspect] + [a for a in confirmed_secondary if a != confirmed_aspect]
 
             student_department = draft.get("department")
             followup_questions = get_aspect_followup_questions(confirmed_aspect, department=student_department)
@@ -472,11 +492,11 @@ def _render_student_tab() -> None:
                     endpoint = st.session_state.get("jev_endpoint") or os.getenv("JEV_ENDPOINT") or DEFAULT_OPENCODE_ENDPOINT
 
                     # Audit classification: check if student modified aspect from initial prediction
-                    pred_asp = draft["predicted_aspect"]
+                    pred_asps = draft["analysis"].get("aspects") or [draft["predicted_aspect"]]
                     classified_correctly, wrong_classification_reason = audit_classification(
                         draft["raw_text"],
-                        pred_asp,
-                        confirmed_aspect,
+                        pred_asps,
+                        all_confirmed_aspects,
                         details=answers,
                     )
 
@@ -485,7 +505,7 @@ def _render_student_tab() -> None:
                         name=draft["name"],
                         roll_number=draft["roll_number"],
                         department=draft["department"],
-                        confirmed_aspect=confirmed_aspect,
+                        confirmed_aspect=all_confirmed_aspects,
                         details=answers,
                         mode=draft["mode"],
                         api_key=api_key,
@@ -498,7 +518,7 @@ def _render_student_tab() -> None:
                         "name": draft["name"],
                         "roll_number": draft["roll_number"],
                         "department": draft["department"],
-                        "aspect": confirmed_aspect,
+                        "aspect": ", ".join(final_results.get("aspects") or [confirmed_aspect]),
                         "urgency": final_results.get("urgency"),
                         "theme": final_results.get("theme"),
                         "engine": draft["mode"].upper(),
@@ -733,7 +753,7 @@ def _render_admin_tab() -> None:
                 key=f"verify_sentiment_{selected_id}",
             )
             new_aspect = v_col2.selectbox(
-                "Aspect",
+                "Primary Aspect",
                 options=ASPECTS,
                 index=curr_asp_idx,
                 key=f"verify_aspect_{selected_id}",
@@ -745,6 +765,17 @@ def _render_admin_tab() -> None:
                 key=f"verify_urgency_{selected_id}",
             )
 
+            existing_asps = parse_aspect_list(current_row.get("aspects") or current_row.get("aspect"))
+            sec_admin_defaults = [a for a in existing_asps if a != new_aspect][:2]
+            new_secondary = st.multiselect(
+                "Additional Aspects (optional, max 2):",
+                options=[a for a in ASPECTS if a != new_aspect],
+                default=sec_admin_defaults,
+                max_selections=2,
+                key=f"verify_secondary_aspects_{selected_id}",
+            )
+            verified_aspects_all = [new_aspect] + [a for a in new_secondary if a != new_aspect]
+
             if not ack_misclass:
                 st.info("ℹ️ Please check the acknowledgment box above to approve this flagged ticket.")
 
@@ -753,7 +784,7 @@ def _render_admin_tab() -> None:
                     int(selected_id),
                     verified=True,
                     sentiment=new_sentiment,
-                    aspect=new_aspect,
+                    aspect=verified_aspects_all,
                     urgency=new_urgency,
                     classified_correctly=1,
                     wrong_classification_reason=misclass_reason,
@@ -877,7 +908,8 @@ def _render_admin_tab() -> None:
             key="eval_sample_limit",
         )
     with slider_col2:
-        st.caption(f"Total available: **{total_dataset_rows} samples**\n(Base: 25 | DB Verified: {total_dataset_rows - 25})")
+        base_count = len(load_labelled_dataset())
+        st.caption(f"Total available: **{total_dataset_rows} samples**\n(Base: {base_count} | DB Verified: {total_dataset_rows - base_count})")
 
     cache_info = load_eval_cache()
     if cache_info:

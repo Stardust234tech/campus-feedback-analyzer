@@ -99,6 +99,7 @@ def init_relational_db(db_path: str | Path | None = None) -> sqlite3.Connection:
             language TEXT NOT NULL,
             sentiment TEXT,
             aspect TEXT,
+            aspects TEXT NOT NULL DEFAULT '[]',
             urgency TEXT,
             theme TEXT,
             details TEXT NOT NULL DEFAULT '{}',
@@ -120,6 +121,7 @@ def init_relational_db(db_path: str | Path | None = None) -> sqlite3.Connection:
         ("roll_number", "TEXT NOT NULL DEFAULT ''"),
         ("department", "TEXT NOT NULL DEFAULT ''"),
         ("details", "TEXT NOT NULL DEFAULT '{}'"),
+        ("aspects", "TEXT NOT NULL DEFAULT '[]'"),
         ("theme", "TEXT"),
         ("human_verified", "INTEGER NOT NULL DEFAULT 0"),
         ("classified_correctly", "INTEGER NOT NULL DEFAULT 1"),
@@ -293,8 +295,13 @@ def store_feedback(
     cleaned_language = language.strip()
     timestamp = datetime.now(timezone.utc).isoformat()
 
+    from src.llm_engine import parse_aspect_list
+    aspects_list = parse_aspect_list(ai_json.get("aspects") or ai_json.get("aspect"))
+    primary_aspect = aspects_list[0]
+    aspects_json = json.dumps(aspects_list, ensure_ascii=False)
+
     sentiment = str(ai_json.get("sentiment") or "Unknown")
-    aspect = str(ai_json.get("aspect") or "Unknown")
+    aspect = primary_aspect
     urgency = str(ai_json.get("urgency") or "Unknown")
     theme = str(ai_json.get("theme") or "")
     resolved_engine = str(engine or ai_json.get("engine") or "llm").strip().lower()
@@ -324,11 +331,11 @@ def store_feedback(
                 """
                 INSERT INTO feedback (
                     timestamp, name, roll_number, department, raw_text,
-                    language, sentiment, aspect, urgency, theme, details,
+                    language, sentiment, aspect, aspects, urgency, theme, details,
                     human_verified, classified_correctly, wrong_classification_reason,
                     embedding, engine
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     timestamp,
@@ -339,6 +346,7 @@ def store_feedback(
                     cleaned_language,
                     sentiment,
                     aspect,
+                    aspects_json,
                     urgency,
                     theme,
                     details_str,
@@ -357,7 +365,8 @@ def store_feedback(
                 "department": department.strip(),
                 "language": cleaned_language,
                 "sentiment": sentiment,
-                "aspect": aspect,
+                "aspect": ", ".join(aspects_list),
+                "aspects": aspects_json,
                 "urgency": urgency,
                 "theme": theme,
                 "timestamp": timestamp,
@@ -436,7 +445,7 @@ def get_all_feedback(
 
     cols = (
         "id, timestamp, name, roll_number, department, raw_text, language, "
-        "sentiment, aspect, urgency, theme, details, human_verified, "
+        "sentiment, aspect, aspects, urgency, theme, details, human_verified, "
         "classified_correctly, wrong_classification_reason, engine"
     )
     with closing(init_relational_db(db_path=db_path)) as conn:
@@ -451,12 +460,16 @@ def get_all_feedback(
                 f"SELECT {cols} FROM feedback ORDER BY id DESC"
             ).fetchall()
 
+    from src.llm_engine import parse_aspect_list
     results: list[dict[str, Any]] = []
     for row in rows:
         item = dict(row)
         item["human_verified"] = bool(item.get("human_verified", 0))
         item["classified_correctly"] = bool(item.get("classified_correctly", 1))
         item["wrong_classification_reason"] = str(item.get("wrong_classification_reason") or "")
+        item["aspects"] = parse_aspect_list(item.get("aspects") or item.get("aspect"))
+        if not item.get("aspect"):
+            item["aspect"] = item["aspects"][0]
         if "details" in item and isinstance(item["details"], str):
             try:
                 item["details_dict"] = json.loads(item["details"])
@@ -724,12 +737,15 @@ def mark_feedback_verified(
         if existing is None:
             return False
 
+        from src.llm_engine import parse_aspect_list
         new_sentiment = sentiment if sentiment is not None else existing["sentiment"]
-        new_aspect = aspect if aspect is not None else existing["aspect"]
         new_urgency = urgency if urgency is not None else existing["urgency"]
+        aspects_list = parse_aspect_list(aspect if aspect is not None else existing["aspect"])
+        new_aspect = aspects_list[0]
+        new_aspects_json = json.dumps(aspects_list, ensure_ascii=False)
 
-        updates = ["human_verified = ?", "sentiment = ?", "aspect = ?", "urgency = ?"]
-        params = [1 if verified else 0, new_sentiment, new_aspect, new_urgency]
+        updates = ["human_verified = ?", "sentiment = ?", "aspect = ?", "aspects = ?", "urgency = ?"]
+        params = [1 if verified else 0, new_sentiment, new_aspect, new_aspects_json, new_urgency]
         if classified_correctly is not None:
             updates.append("classified_correctly = ?")
             params.append(1 if classified_correctly else 0)
@@ -760,7 +776,8 @@ def mark_feedback_verified(
                         {
                             "language": str(existing["language"] or "Unknown"),
                             "sentiment": str(new_sentiment or "Unknown"),
-                            "aspect": str(new_aspect or "Unknown"),
+                            "aspect": ", ".join(aspects_list),
+                            "aspects": new_aspects_json,
                             "urgency": str(new_urgency or "Unknown"),
                             "theme": str(existing["theme"] or ""),
                             "timestamp": str(existing["timestamp"] or ""),
@@ -832,21 +849,26 @@ def predict_aspect_sentiment_knn(
     aspect_votes: dict[str, float] = {}
     sentiment_votes: dict[str, float] = {}
 
+    from src.llm_engine import parse_aspect_list
     with closing(init_relational_db(db_path=db_path)) as conn:
         cursor = conn.cursor()
         for score, row_id in zip(distances[0], indices[0]):
             if row_id == -1:
                 continue
             row = cursor.execute(
-                "SELECT id, raw_text, language, aspect, sentiment, urgency FROM feedback WHERE id = ?",
+                "SELECT id, raw_text, language, aspect, aspects, sentiment, urgency FROM feedback WHERE id = ?",
                 (int(row_id),),
             ).fetchone()
             if row:
                 sim = float(max(0.0, min(1.0, score)))
-                asp = str(row["aspect"])
+                row_keys = row.keys()
+                raw_asp = row["aspects"] if "aspects" in row_keys and row["aspects"] else row["aspect"]
+                asp_list = parse_aspect_list(raw_asp)
+                asp = asp_list[0]
                 sent = str(row["sentiment"])
                 weight = max(sim, 0.01)
-                aspect_votes[asp] = aspect_votes.get(asp, 0.0) + weight
+                for a in asp_list:
+                    aspect_votes[a] = aspect_votes.get(a, 0.0) + weight
                 sentiment_votes[sent] = sentiment_votes.get(sent, 0.0) + weight
                 neighbors.append(
                     {
@@ -854,6 +876,7 @@ def predict_aspect_sentiment_knn(
                         "text": row["raw_text"],
                         "language": row["language"],
                         "aspect": asp,
+                        "aspects": asp_list,
                         "sentiment": sent,
                         "similarity": sim,
                     }
@@ -865,21 +888,26 @@ def predict_aspect_sentiment_knn(
     # If the nearest verified neighbor is a strong semantic match, it takes priority;
     # otherwise, use cubic similarity-weighted voting across the k neighbors.
     if neighbors[0]["similarity"] >= 0.65:
-        best_aspect = neighbors[0]["aspect"]
+        best_aspects = neighbors[0].get("aspects") or [neighbors[0]["aspect"]]
+        best_aspect = best_aspects[0]
         best_sentiment = neighbors[0]["sentiment"]
     else:
         for n in neighbors:
             sim = n["similarity"]
             weight = sim ** 3
-            aspect_votes[n["aspect"]] = aspect_votes.get(n["aspect"], 0.0) + weight
+            for a in n.get("aspects", [n["aspect"]]):
+                aspect_votes[a] = aspect_votes.get(a, 0.0) + weight
             sentiment_votes[n["sentiment"]] = sentiment_votes.get(n["sentiment"], 0.0) + weight
-        best_aspect = max(aspect_votes, key=aspect_votes.get)
+        sorted_aspects = sorted(aspect_votes.keys(), key=lambda a: aspect_votes[a], reverse=True)
+        best_aspects = sorted_aspects[:3] if sorted_aspects else ["Infrastructure"]
+        best_aspect = best_aspects[0]
         best_sentiment = max(sentiment_votes, key=sentiment_votes.get)
 
     max_sim = neighbors[0]["similarity"]
 
     return {
         "aspect": best_aspect,
+        "aspects": best_aspects,
         "sentiment": best_sentiment,
         "confidence": max_sim,
         "neighbors": neighbors,
