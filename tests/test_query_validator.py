@@ -40,13 +40,16 @@ def test_keystroke_gibberish_detected(gibberish_text):
         "what is the capital of france",
         "the weather is very nice today",
         "the sky is blue and grass is green",
+        "the food my mom makes is nice",
+        "my room at home has a great ceiling fan",
+        "i drink 2 liters of water daily",
     ],
 )
 def test_out_of_domain_queries_detected(out_of_domain_text):
     res = validate_feedback_query(out_of_domain_text)
     assert not res["is_valid"], f"Expected '{out_of_domain_text}' to be invalid."
     assert res["error_type"] == "OUT_OF_DOMAIN"
-    assert "unrelated to campus" in res["message"].lower()
+    assert "unrelated to campus" in res["message"].lower() or "personal or domestic" in res["message"].lower()
 
 
 @pytest.mark.parametrize(
@@ -63,6 +66,7 @@ def test_out_of_domain_queries_detected(out_of_domain_text):
         "library air conditioning keeps reading hall comfortable",
         "scholarship office confirmed receipt of my application form",
         "physics laboratory equipment works reliably",
+        "the food is so bad in mess, i feel to eat my moms food, its so much better",
     ],
 )
 def test_valid_campus_queries_pass_validation(valid_text):

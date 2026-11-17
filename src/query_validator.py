@@ -40,18 +40,29 @@ COMMON_CAMPUS_WORDS: set[str] = {
     "kooda", "enna", "epdi", "yen", "la", "ku", "oda", "oru", "vandhadhu"
 }
 
-# Domain keywords that signal authentic campus/college context
-CAMPUS_DOMAIN_KEYWORDS: list[str] = [
-    "hostel", "mess", "wifi", "wi-fi", "internet", "food", "faculty", "professor", "teacher",
-    "exam", "exams", "syllabus", "course", "fee", "fees", "receipt", "scholarship", "library", "book",
-    "classroom", "projector", "bus", "transport", "lab", "laboratory", "water", "fan", "light",
-    "ac", "tap", "pipe", "leak", "security", "guard", "doctor", "clinic", "gym", "gymnasium",
-    "curfew", "warden", "ragging", "lecture", "grades", "attendance", "portal", "hall ticket",
-    "blackboard", "whiteboard", "smartboard", "sports", "cricket ground", "football ground",
-    "dorm", "dorms", "roommate", "shuttle", "canteen", "cafeteria", "dining hall",
-    "paani", "pani", "bijli", "khana", "sapadu", "thanni", "odanju",
-    "விடுதி", "உணவக", "உணவு", "நூலக", "பேருந்து", "மின்விசிறி", "தேர்வு", "கட்டண", "ஆசிரியர்",
-    "हॉस्टल", "मेस", "बस", "पंखा", "फीस", "परीक्षा", "पुस्तकालय", "बिजली", "पानी"
+# Specific campus institutional anchors (inherently college/campus related)
+SPECIFIC_CAMPUS_ANCHORS: list[str] = [
+    "hostel", "mess", "canteen", "cafeteria", "dining hall", "faculty", "professor",
+    "professors", "prof", "lecturer", "syllabus", "semester", "warden", "curfew",
+    "ragging", "hall ticket", "scholarship", "classroom", "classrooms", "lecture hall",
+    "attendance", "campus bus", "college bus", "lab equipment", "laboratory", "lab",
+    "physics lab", "chemistry lab", "computer lab", "library", "digital library",
+    "admin counter", "fee counter", "accounts office", "bonafide certificate",
+    "exam timetable", "grades", "dean", "hod", "campus portal", "reading hall",
+    "campus wifi", "sports festival",
+    # Tamil institutional stems
+    "விடுதி", "உணவக", "பாடங்க", "தேர்வு", "கட்டண", "ஆசிரியர்", "பேராசிரியர்", "நூலக", "ஆய்வக",
+    # Hindi institutional stems
+    "हॉस्टल", "मेस", "पुस्तकालय", "पंजीकरण", "परीक्षा", "प्रोफेसर"
+]
+
+# Personal / domestic off-campus anti-patterns
+DOMESTIC_NON_CAMPUS_PATTERNS: list[str] = [
+    r'\b(my mom|my mother|mom makes|mom cooking|my dad|my father|my parents|my family|my brother|my sister|my pet|my dog|my cat)\b',
+    r'\b(at home|in my house|in my home|my apartment|my bedroom|my kitchen|in my hometown|in my village)\b',
+    r'\b(starbucks|mcdonalds|zomato|swiggy|netflix|amazon|uber|ola)\b',
+    r'\b(in school|in 10th|in 12th|when i was a kid|in childhood)\b',
+    r'\b(in new york|in london|in paris|in dubai|in manali)\b',
 ]
 
 
@@ -106,7 +117,7 @@ def is_keystroke_gibberish(text: str) -> tuple[bool, str]:
         if re.search(r'[aeiou]{4,}', words[0]) or re.search(r'[bcdfghjklmnpqrstvwxz]{4,}', words[0]):
             return True, f"'{words[0]}' appears to be random keystroke mashing."
         # If it doesn't match any campus domain keyword
-        if not any(kw == words[0] or words[0].startswith(kw) for kw in CAMPUS_DOMAIN_KEYWORDS):
+        if not any(kw == words[0] or words[0].startswith(kw) for kw in SPECIFIC_CAMPUS_ANCHORS):
             return True, f"'{words[0]}' is not a recognized word or campus term."
 
     # 9. Multi-word queries with extremely low lexical recognizability
@@ -122,9 +133,21 @@ def is_out_of_domain(
     faiss_idx: Any | None = None,
     db_path: str | Path | None = None,
     index_path: str | Path | None = None,
-    threshold: float = 0.38,
+    threshold: float = 0.45,
 ) -> tuple[bool, str]:
     """Detect syntactically coherent text that is completely unrelated to university campus life.
+
+    Evaluation hierarchy:
+    1. Specific campus institutional anchor check: if the query explicitly mentions a campus
+       facility (e.g. 'in mess', 'hostel room', 'canteen'), it is accepted as a campus issue,
+       and incidental comparisons (e.g. 'the food is so bad in mess, i feel to eat my moms food')
+       are recognized as rhetorical comparisons rather than domestic diary entries.
+    2. Domestic & off-campus anti-pattern check: if the query lacks a campus anchor and contains
+       personal/domestic/commercial markers (e.g. 'the food my mom makes is nice', 'my room at home'),
+       it is rejected as out-of-domain.
+    3. Semantic vector relevance check: for queries with generic words (e.g. 'food', 'water', 'bus')
+       without explicit campus anchors, test semantic vector cosine distance against verified campus
+       tickets in the database (similarity >= 0.45).
 
     Returns:
         (is_out_of_domain, reason_message)
@@ -132,16 +155,33 @@ def is_out_of_domain(
     clean = text.strip()
     lower = clean.lower()
 
-    # Fast-path 1: Exact word boundary match for Latin campus terms, substring for Indic
-    for kw in CAMPUS_DOMAIN_KEYWORDS:
+    # Step 1: Specific campus institutional anchor check
+    has_campus_anchor = False
+    for kw in SPECIFIC_CAMPUS_ANCHORS:
         if re.match(r'^[a-zA-Z0-9\s\-]+$', kw):
             if re.search(r'\b' + re.escape(kw) + r'\b', lower):
-                return False, ""
+                has_campus_anchor = True
+                break
         else:
             if kw in lower:
-                return False, ""
+                has_campus_anchor = True
+                break
 
-    # Fast-path 2: Semantic vector distance against verified campus ticket memory
+    # Step 2: Off-campus / domestic anti-pattern check (only if text lacks a campus anchor)
+    if not has_campus_anchor:
+        for pat in DOMESTIC_NON_CAMPUS_PATTERNS:
+            match = re.search(pat, lower)
+            if match:
+                return True, (
+                    f"Query refers to personal or domestic context ('{match.group(0)}') "
+                    f"rather than campus facilities."
+                )
+
+    # If it has a specific campus anchor, it passes directly
+    if has_campus_anchor:
+        return False, ""
+
+    # Step 3: Semantic vector distance against verified campus ticket memory
     try:
         from src.embedding_engine import get_embedding
         from src.db_manager import get_faiss_index
