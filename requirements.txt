@@ -1,5 +1,6 @@
 # Core UI & Local LLM
 streamlit
+streamlit-shadcn-ui
 ollama
 python-dotenv
 

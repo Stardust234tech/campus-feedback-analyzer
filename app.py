@@ -18,6 +18,7 @@ from dotenv import load_dotenv
 from langdetect import DetectorFactory, LangDetectException, detect
 import pandas as pd
 import streamlit as st
+import streamlit_shadcn_ui as ui
 
 from src.db_manager import (
     get_all_feedback,
@@ -137,6 +138,202 @@ _HINGLISH_PHRASES = (
     "nhi hain", "nahi hai", "nhi hai", "nahi aa", "acha nhi",
     "acha nahi", "bilkul kharab", "acha padhate", "khana acha", "tut gaya", "toot gaya"
 )
+
+
+def _inject_shadcn_css() -> None:
+    """Inject clean, minimalist Shadcn UI (Zinc palette) styling and suppress left sidebar."""
+    st.markdown(
+        """
+        <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+        /* Global typography & background */
+        html, body, [class*="css"], [data-testid="stAppViewContainer"] {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+            background-color: #09090b !important;
+            color: #f4f4f5 !important;
+        }
+
+        /* Suppress left sidebar and toggle buttons completely */
+        [data-testid="stSidebar"],
+        [data-testid="collapsedControl"],
+        section[data-testid="stSidebar"] {
+            display: none !important;
+        }
+
+        /* Suppress default Streamlit header bar decoration */
+        header[data-testid="stHeader"] {
+            background-color: transparent !important;
+        }
+        #MainMenu, footer {
+            visibility: hidden !important;
+        }
+
+        /* Main container layout */
+        .main .block-container {
+            max-width: 1060px !important;
+            padding-top: 2rem !important;
+            padding-bottom: 4rem !important;
+            padding-left: 2rem !important;
+            padding-right: 2rem !important;
+        }
+
+        /* Headings */
+        h1, h2, h3, h4, h5, h6 {
+            color: #f4f4f5 !important;
+            font-weight: 600 !important;
+            letter-spacing: -0.02em !important;
+        }
+        h1 { font-size: 1.875rem !important; margin-bottom: 0.25rem !important; }
+        h2 { font-size: 1.5rem !important; margin-top: 1.5rem !important; }
+        h3 { font-size: 1.25rem !important; margin-top: 1.25rem !important; }
+        h4 { font-size: 1rem !important; font-weight: 600 !important; }
+
+        /* Muted captions */
+        .stCaption, [data-testid="stCaptionContainer"] {
+            color: #a1a1aa !important;
+            font-size: 0.875rem !important;
+        }
+
+        /* Shadcn Cards for Metrics */
+        div[data-testid="stMetric"] {
+            background-color: #18181b !important;
+            border: 1px solid #27272a !important;
+            border-radius: 8px !important;
+            padding: 1rem 1.25rem !important;
+            box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.2) !important;
+        }
+        div[data-testid="stMetric"] label {
+            font-size: 0.8125rem !important;
+            font-weight: 500 !important;
+            color: #a1a1aa !important;
+            text-transform: none !important;
+        }
+        div[data-testid="stMetric"] div[data-testid="stMetricValue"] {
+            font-size: 1.5rem !important;
+            font-weight: 700 !important;
+            color: #fafafa !important;
+            letter-spacing: -0.02em !important;
+        }
+
+        /* Inputs & Textareas */
+        input[type="text"], input[type="password"], textarea {
+            background-color: #18181b !important;
+            border: 1px solid #27272a !important;
+            border-radius: 6px !important;
+            color: #f4f4f5 !important;
+            font-size: 0.875rem !important;
+            padding: 0.5rem 0.75rem !important;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+        }
+        input[type="text"]:focus, input[type="password"]:focus, textarea:focus {
+            border-color: #71717a !important;
+            box-shadow: 0 0 0 1px #71717a !important;
+            outline: none !important;
+        }
+        div[data-baseweb="select"] > div {
+            background-color: #18181b !important;
+            border: 1px solid #27272a !important;
+            border-radius: 6px !important;
+            color: #f4f4f5 !important;
+        }
+
+        /* Buttons: Shadcn clean styling */
+        button[kind="primary"], button[data-testid="baseButton-primary"] {
+            background-color: #fafafa !important;
+            color: #18181b !important;
+            border: 1px solid #fafafa !important;
+            border-radius: 6px !important;
+            font-weight: 500 !important;
+            font-size: 0.875rem !important;
+            padding: 0.5rem 1rem !important;
+            transition: all 0.15s ease !important;
+        }
+        button[kind="primary"]:hover, button[data-testid="baseButton-primary"]:hover {
+            background-color: #e4e4e7 !important;
+            color: #18181b !important;
+            border-color: #e4e4e7 !important;
+        }
+        button[kind="secondary"], button[data-testid="baseButton-secondary"] {
+            background-color: #18181b !important;
+            color: #f4f4f5 !important;
+            border: 1px solid #27272a !important;
+            border-radius: 6px !important;
+            font-weight: 500 !important;
+            font-size: 0.875rem !important;
+            padding: 0.5rem 1rem !important;
+            transition: all 0.15s ease !important;
+        }
+        button[kind="secondary"]:hover, button[data-testid="baseButton-secondary"]:hover {
+            background-color: #27272a !important;
+            border-color: #3f3f46 !important;
+        }
+
+        /* Tabs: Shadcn minimalist border design */
+        div[data-baseweb="tab-list"] {
+            background-color: transparent !important;
+            border-bottom: 1px solid #27272a !important;
+            gap: 1.5rem !important;
+            padding-bottom: 0px !important;
+        }
+        button[data-baseweb="tab"] {
+            font-size: 0.9375rem !important;
+            font-weight: 500 !important;
+            color: #71717a !important;
+            background-color: transparent !important;
+            border: none !important;
+            padding: 0.5rem 0 !important;
+            border-bottom: 2px solid transparent !important;
+            transition: color 0.15s ease !important;
+        }
+        button[data-baseweb="tab"]:hover {
+            color: #f4f4f5 !important;
+        }
+        button[data-baseweb="tab"][aria-selected="true"] {
+            color: #f4f4f5 !important;
+            border-bottom: 2px solid #f4f4f5 !important;
+            background-color: transparent !important;
+        }
+
+        /* Dividers */
+        hr {
+            border: 0 !important;
+            border-top: 1px solid #27272a !important;
+            margin: 1.5rem 0 !important;
+        }
+
+        /* Expanders: Shadcn Collapsible Card Style */
+        div[data-testid="stExpander"] {
+            background-color: #18181b !important;
+            border: 1px solid #27272a !important;
+            border-radius: 8px !important;
+            margin-bottom: 0.75rem !important;
+        }
+        div[data-testid="stExpander"] details summary {
+            font-size: 0.875rem !important;
+            font-weight: 500 !important;
+            color: #f4f4f5 !important;
+        }
+
+        /* Alert notifications: clean minimal border */
+        div[data-testid="stAlert"] {
+            background-color: #18181b !important;
+            border: 1px solid #27272a !important;
+            border-radius: 8px !important;
+            color: #f4f4f5 !important;
+            font-size: 0.875rem !important;
+        }
+
+        /* Data tables */
+        div[data-testid="stDataFrame"] {
+            border: 1px solid #27272a !important;
+            border-radius: 8px !important;
+            overflow: hidden !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 def detect_language(text: str) -> str:
@@ -270,82 +467,16 @@ def process_feedback_submission(
     return row_id, language, ai_results
 
 
-def _render_sidebar() -> None:
-    """Render analysis mode controls, JEV settings, and active stack configuration."""
-    load_dotenv()
-    ollama_model = os.getenv("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL)
-    embedding_model = os.getenv("EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL)
-
-    with st.sidebar:
-        st.header("Analysis Engine")
-        st.success("🧠 **Unified Hybrid Engine Active**\n\nCooperative execution: Local Ollama LLM + JEV System One with automatic offline routing.")
-
-        with st.expander("⚡ JEV / OpenCode Cloud Settings (Optional)", expanded=False):
-            env_key = os.getenv("JEV_API_KEY") or os.getenv("OPENCODE_API_KEY") or ""
-            if env_key:
-                st.success("API Key: Configured in `.env` (hidden for privacy)")
-
-            jev_key = st.text_input(
-                "Override API Key (Optional):",
-                value="",
-                type="password",
-                key="sidebar_jev_api_key_input",
-                placeholder="Leave blank to use key from .env",
-                help="Free-tier OpenCode / TypeSafe AI API key.",
-            )
-            if jev_key and jev_key.strip():
-                st.session_state["jev_api_key"] = jev_key.strip()
-            elif env_key:
-                st.session_state["jev_api_key"] = env_key.strip()
-
-            endpoint_choice = st.selectbox(
-                "API Endpoint:",
-                options=[
-                    DEFAULT_OPENCODE_ENDPOINT,
-                    DEFAULT_JEV_ENDPOINT,
-                    "Custom",
-                ],
-                index=0,
-                key="sidebar_jev_endpoint_select",
-            )
-            if endpoint_choice == "Custom":
-                custom_endpoint = st.text_input(
-                    "Custom JEV URL:",
-                    value=st.session_state.get("jev_endpoint") or DEFAULT_OPENCODE_ENDPOINT,
-                    key="sidebar_custom_jev_endpoint",
-                )
-                st.session_state["jev_endpoint"] = custom_endpoint
-            else:
-                st.session_state["jev_endpoint"] = endpoint_choice
-
-        st.divider()
-        st.header("Stack Architecture")
-        st.caption(f"**LLM:** `{ollama_model}` (Ollama)")
-        st.caption(f"**Embeddings:** `{embedding_model}`")
-        st.caption("**Storage:** SQLite + FAISS (Vector Search)")
-        st.divider()
-        st.markdown(
-            "**Supported Languages**\n"
-            "- English (`en`)\n"
-            "- Hindi (`hi`)\n"
-            "- Tamil (`ta`)\n"
-            "- Hinglish (`he`)\n"
-            "- Tanglish (`te`)"
-        )
-
-
 def _render_student_tab() -> None:
-    """Render Student Ticket Intake form with 200-word limit and 5-6 question clarification workflow."""
-    st.subheader("🎓 Student Portal: Raise a Campus Ticket")
+    """Render Student Ticket Intake form with 200-word limit and clarification workflow."""
+    st.subheader("Student Portal: Raise a Campus Ticket")
     st.write(
         "Enter your student details and describe your issue (up to 200 words). "
-        "Our AI assistant will analyze the complaint and formulate 5 to 6 clarifying questions "
-        "to ensure 100% accurate classification and fast resolution."
+        "The system analyzes the query and generates targeted follow-up questions for accurate department routing."
     )
-    st.info("🧠 **AI Assist Engine Active**: Multilingual LLM + JEV System One (Automatic Offline & Cross-Lingual Routing)")
 
     # Step 1: Student Information
-    st.markdown("#### 1️⃣ Student Details")
+    st.markdown("#### 1. Student Details")
     s_col1, s_col2, s_col3 = st.columns(3)
     with s_col1:
         student_name = st.text_input("Full Name*", key="student_name_input", placeholder="e.g. Rahul Sharma")
@@ -359,7 +490,7 @@ def _render_student_tab() -> None:
         )
 
     # Step 2: Problem Query (Max 200 words)
-    st.markdown("#### 2️⃣ Complaint / Grievance Description")
+    st.markdown("#### 2. Grievance Description")
     user_text = st.text_area(
         "Describe your query / issue in English, Hindi, Tamil, Hinglish, or Tanglish (Max 200 words)*:",
         height=130,
@@ -371,21 +502,21 @@ def _render_student_tab() -> None:
     word_count = len(words)
     exceeds_limit = word_count > 200
     if exceeds_limit:
-        st.error(f"⚠️ Query exceeds the 200-word limit ({word_count} / 200 words). Please shorten your description to proceed.")
+        st.error(f"Query exceeds the 200-word limit ({word_count} / 200 words). Please shorten your description to proceed.")
     else:
-        st.caption(f"📝 Word count: **{word_count}** / 200 words")
+        st.caption(f"Word count: **{word_count}** / 200 words")
 
     col_btn1, col_btn2 = st.columns([1, 1])
     with col_btn1:
         analyze_clicked = st.button(
-            "🔍 Step 1: Analyze Query & Generate Questions",
+            "Analyze Query",
             key="submit_feedback_btn",
             type="primary",
             use_container_width=True,
             disabled=exceeds_limit,
         )
     with col_btn2:
-        if st.button("🔄 Reset / Clear Form", key="reset_form_btn", use_container_width=True):
+        if st.button("Reset Form", key="reset_form_btn", use_container_width=True):
             st.session_state.pop("ticket_draft", None)
             st.session_state.pop("ticket_submitted", None)
             st.rerun()
@@ -407,20 +538,20 @@ def _render_student_tab() -> None:
             err_msg = validation.get("message", "Invalid input.")
             if err_type == "GIBBERISH":
                 st.error(
-                    f"🚨 **Unintelligible Input / Keystroke Noise Detected**\n\n"
+                    f"**Unintelligible Input / Keystroke Noise Detected**\n\n"
                     f"{err_msg}\n\n"
-                    "👉 **What to do**: *Please describe your issue using meaningful words in English, Hindi, Tamil, Hinglish, or Tanglish.*"
+                    "Please describe your issue using meaningful words in English, Hindi, Tamil, Hinglish, or Tanglish."
                 )
             elif err_type == "OUT_OF_DOMAIN":
                 st.warning(
-                    f"⚠️ **Off-Topic / Non-Campus Query Detected**\n\n"
+                    f"**Off-Topic / Non-Campus Query Detected**\n\n"
                     f"{err_msg}\n\n"
-                    "ℹ️ **What to do**: *This portal is reserved for campus grievances and queries "
+                    "This portal is reserved for campus grievances and queries "
                     "(e.g., Hostel, Academics, Mess/Food, Wi-Fi & IT, Electrical & Plumbing, Faculty, Transport, Admin & Fees, Classroom). "
-                    "Please submit an issue related to college or campus facilities.*"
+                    "Please submit an issue related to college or campus facilities."
                 )
             else:
-                st.error(f"⚠️ {err_msg}")
+                st.error(err_msg)
             return
 
         with st.spinner("Analyzing query and preparing contextual questions..."):
@@ -438,9 +569,9 @@ def _render_student_tab() -> None:
                     err_type = ai_results.get("error_type") if isinstance(ai_results, dict) else None
                     err_msg = ai_results.get("error", "Unknown error") if isinstance(ai_results, dict) else "Failed"
                     if err_type == "GIBBERISH":
-                        st.error(f"🚨 **Unintelligible Input**: {err_msg}")
+                        st.error(f"**Unintelligible Input**: {err_msg}")
                     elif err_type == "OUT_OF_DOMAIN":
-                        st.warning(f"⚠️ **Off-Topic / Non-Campus Query**: {err_msg}")
+                        st.warning(f"**Off-Topic / Non-Campus Query**: {err_msg}")
                     else:
                         st.error(f"Analysis failed: {err_msg}")
                     return
@@ -464,13 +595,23 @@ def _render_student_tab() -> None:
     draft = st.session_state.get("ticket_draft")
     if draft:
         st.divider()
-        st.markdown("### 📋 Step 2: Confirm Aspect & Answer Follow-up Questions")
+        st.markdown("### Step 2: Confirm Aspect & Answer Follow-up Questions")
         pred_aspect = draft["predicted_aspect"]
         pred_aspects_display = ", ".join(draft["analysis"].get("aspects") or [pred_aspect])
-        st.info(
-            f"🤖 **Initial AI Prediction**: Aspect(s) = **`{pred_aspects_display}`** | "
-            f"Sentiment = **`{draft['analysis'].get('sentiment')}`** | "
-            f"Urgency = **`{draft['analysis'].get('urgency')}`**"
+
+        # Render Shadcn badges for clean, modern categorization
+        ui.badges(
+            items=[
+                {"text": f"Aspect: {pred_aspects_display}", "variant": "default"},
+                {"text": f"Sentiment: {draft['analysis'].get('sentiment')}", "variant": "secondary"},
+                {"text": f"Urgency: {draft['analysis'].get('urgency')}", "variant": "outline"},
+            ],
+            key="ticket_pred_badges",
+        )
+        st.caption(
+            f"Initial Prediction: Aspect(s) = **{pred_aspects_display}** | "
+            f"Sentiment = **{draft['analysis'].get('sentiment')}** | "
+            f"Urgency = **{draft['analysis'].get('urgency')}**"
         )
 
         with st.container():
@@ -480,7 +621,7 @@ def _render_student_tab() -> None:
                 options=ASPECTS,
                 index=aspect_idx,
                 key="confirmed_aspect_selectbox",
-                help="Crucial question: establishing the exact aspect ensures 100% accurate search and department routing.",
+                help="Establishing the exact aspect ensures accurate search indexing and department routing.",
             )
 
             # Optional multi-aspect selection (up to 2 additional aspects for max 3 total)
@@ -528,7 +669,7 @@ def _render_student_tab() -> None:
                     val = st.text_input(f"{q['label']} (or N/A)", placeholder=q.get("placeholder", "N/A if not applicable"), key=q_key)
                 answers[q["label"]] = val.strip() if (val and str(val).strip()) else "N/A"
 
-            submit_final = st.button("🚀 Submit Final Ticket", key="submit_final_ticket_btn", type="primary", use_container_width=True)
+            submit_final = st.button("Submit Final Ticket", key="submit_final_ticket_btn", type="primary", use_container_width=True)
 
         if submit_final:
             with st.spinner("Submitting ticket and indexing for administrative search..."):
@@ -580,19 +721,19 @@ def _render_student_tab() -> None:
     # Success Receipt Display
     receipt = st.session_state.get("ticket_submitted")
     if receipt:
-        st.success(f"🎉 **Ticket #{receipt['ticket_id']} registered successfully!** (Language: `{receipt.get('language')}`)")
+        st.success(f"Ticket #{receipt['ticket_id']} registered successfully. (Language: `{receipt.get('language')}`)")
         if not receipt.get("classified_correctly", True):
             st.warning(
-                f"⚠️ **Aspect Misclassification Logged**: Category updated to **`{receipt.get('aspect')}`**.\n\n"
-                f"**Audit Note**: {receipt.get('wrong_classification_reason')}"
+                f"Aspect Misclassification Logged: Category updated to **`{receipt.get('aspect')}`**.\n\n"
+                f"Audit Note: {receipt.get('wrong_classification_reason')}"
             )
         r1, r2, r3, r4 = st.columns(4)
         r1.metric("Student", receipt["name"])
         r2.metric("Confirmed Aspect", receipt["aspect"])
         r3.metric("Urgency", receipt["urgency"])
         r4.metric("Engine", receipt["engine"])
-        st.info(f"**Actionable Theme:** {receipt.get('theme', '')}")
-        with st.expander("📋 View Submitted Questionnaire Details", expanded=True):
+        st.info(f"Actionable Theme: {receipt.get('theme', '')}")
+        with st.expander("View Submitted Questionnaire Details", expanded=True):
             st.json(receipt["details"])
 
 
@@ -637,7 +778,7 @@ def _render_single_eval_report(report: dict[str, Any]) -> None:
         })
 
     if lang_rows:
-        st.markdown("#### 🌐 Cross-Language Performance & F1 Score Breakdown")
+        st.markdown("#### Cross-Language Performance & F1 Score Breakdown")
         st.caption("Demonstrating how the model processes each language and dialect format differently:")
         st.dataframe(pd.DataFrame(lang_rows), use_container_width=True, hide_index=True)
 
@@ -656,18 +797,18 @@ def _render_single_eval_report(report: dict[str, Any]) -> None:
 
     misc = report.get("misclassifications", [])
     if misc:
-        with st.expander(f"🔍 Error Analysis: Misclassifications ({len(misc)} sample{'s' if len(misc) != 1 else ''})", expanded=False):
+        with st.expander(f"Error Analysis: Misclassifications ({len(misc)} sample{'s' if len(misc) != 1 else ''})", expanded=False):
             st.caption("Detailed view of benchmark instances where model predictions deviated from human ground truth:")
             st.dataframe(pd.DataFrame(misc), use_container_width=True, hide_index=True)
 
-    with st.expander("📖 Responsible-Use Guide & Fairness Protocol", expanded=False):
+    with st.expander("Responsible-Use Guide & Fairness Protocol", expanded=False):
         st.markdown(
             """
-            **Ethical AI & Compliance Guidelines for Campus Administrators:**
+            **Ethical Guidelines for Campus Administrators:**
             - **Human-in-the-Loop Requirement**: Never base disciplinary, grading, or resource-allocation actions solely on automated classifications.
             - **Language Parity Threshold**: If the performance gap between any two languages exceeds **15% (0.15)**, administrators must prioritize human review for tickets from the lower-scoring language to prevent linguistic bias.
             - **Privacy First**: Raw queries are processed locally without third-party data tracking. Retain student identities only when strictly necessary for grievance redressal.
-            - **Toxicity & Grievance Context**: Intense or frustrated student wording (e.g. *worst*, *kharab*, *kevalam*, *slow*) represents emotional grievance rather than toxic abuse; verify context before moderation.
+            - **Grievance Context**: Intense student wording (e.g. *worst*, *kharab*, *kevalam*, *slow*) represents emotional grievance rather than toxic abuse; verify context before moderation.
             """
         )
 
@@ -679,7 +820,47 @@ def _render_admin_tab() -> None:
     records = get_all_feedback()
     df = pd.DataFrame(records) if records else pd.DataFrame()
 
-    # 1. KPI Overview & Bar Charts
+    # Optional Cloud Configuration
+    with st.expander("Cloud API Configuration (Optional)", expanded=False):
+        st.caption("Configure optional cloud routing endpoints and credentials.")
+        load_dotenv()
+        cfg_c1, cfg_c2 = st.columns(2)
+        with cfg_c1:
+            env_key = os.getenv("JEV_API_KEY") or os.getenv("OPENCODE_API_KEY") or ""
+            jev_key = st.text_input(
+                "Override JEV API Key (Optional):",
+                value="",
+                type="password",
+                key="admin_jev_api_key_input",
+                placeholder="Configured in .env" if env_key else "Enter API key",
+                help="OpenCode / TypeSafe AI API key.",
+            )
+            if jev_key and jev_key.strip():
+                st.session_state["jev_api_key"] = jev_key.strip()
+            elif env_key:
+                st.session_state["jev_api_key"] = env_key.strip()
+        with cfg_c2:
+            endpoint_choice = st.selectbox(
+                "API Endpoint:",
+                options=[
+                    DEFAULT_OPENCODE_ENDPOINT,
+                    DEFAULT_JEV_ENDPOINT,
+                    "Custom",
+                ],
+                index=0,
+                key="admin_jev_endpoint_select",
+            )
+            if endpoint_choice == "Custom":
+                custom_endpoint = st.text_input(
+                    "Custom Endpoint URL:",
+                    value=st.session_state.get("jev_endpoint") or DEFAULT_OPENCODE_ENDPOINT,
+                    key="admin_custom_jev_endpoint",
+                )
+                st.session_state["jev_endpoint"] = custom_endpoint
+            else:
+                st.session_state["jev_endpoint"] = endpoint_choice
+
+    # 1. KPI Overview & Charts
     if df.empty:
         st.info("No feedback records stored yet. Submit feedback in the Student Input tab to populate charts.")
     else:
@@ -733,7 +914,7 @@ def _render_admin_tab() -> None:
             hide_index=True,
         )
 
-        with st.expander("🔍 View Ticket Questionnaire Details"):
+        with st.expander("View Ticket Questionnaire Details"):
             ticket_sel = st.selectbox(
                 "Select Ticket ID to view full student responses:",
                 options=df["id"].tolist(),
@@ -772,12 +953,12 @@ def _render_admin_tab() -> None:
                 f"Dept: `{current_row.get('department', 'N/A')}` | "
                 f"Language: `{current_row.get('language', 'Unknown')}`"
             )
-            st.info(f"**Student Query:** \"{current_row.get('raw_text', '')}\"")
+            st.info(f"Student Query: \"{current_row.get('raw_text', '')}\"")
 
             if is_misclassified:
                 st.warning(
-                    f"⚠️ **Misclassification Alert**: This ticket was flagged as wrongly classified by the AI/Student.\n\n"
-                    f"**Reason**: {misclass_reason}"
+                    f"Misclassification Alert: This ticket was flagged as wrongly classified by the AI/Student.\n\n"
+                    f"Reason: {misclass_reason}"
                 )
                 ack_misclass = st.checkbox(
                     "I acknowledge this ticket was flagged as misclassified and confirm approval.",
@@ -830,7 +1011,7 @@ def _render_admin_tab() -> None:
             verified_aspects_all = [new_aspect] + [a for a in new_secondary if a != new_aspect]
 
             if not ack_misclass:
-                st.info("ℹ️ Please check the acknowledgment box above to approve this flagged ticket.")
+                st.info("Please check the acknowledgment box above to approve this flagged ticket.")
 
             if st.button("Verify & Save", key="verify_feedback_btn", disabled=not ack_misclass):
                 ok = mark_feedback_verified(
@@ -852,7 +1033,7 @@ def _render_admin_tab() -> None:
 
     # 2. Cross-Language Semantic Search (Powered by FAISS)
     st.markdown("### Cross-Language Semantic Search")
-    st.caption("Powered by FAISS Vector Index & Multilingual Embeddings")
+    st.caption("Vector similarity search across English, Hindi, Tamil, Hinglish, and Tanglish.")
     search_col1, search_col2, search_col3 = st.columns([2, 1, 1])
     search_query = search_col1.text_input(
         "Search in any language (English, Hindi, Tamil, Hinglish, Tanglish):",
@@ -895,8 +1076,8 @@ def _render_admin_tab() -> None:
                     meta = match.get("metadata", {})
                     similarity = match.get("similarity")
                     sim_pct = f"{similarity * 100:.1f}%" if similarity is not None else "N/A"
-                    verified_badge = "✅ Verified" if meta.get("human_verified") else "🤖 AI Predicted"
-                    engine_badge = "⚡ JEV" if meta.get("engine") == "jev" else "🤖 LLM"
+                    verified_badge = "Verified" if meta.get("human_verified") else "AI Predicted"
+                    engine_badge = "JEV" if meta.get("engine") == "jev" else "LLM"
                     theme_str = f" | Theme: *{meta.get('theme')}*" if meta.get("theme") else ""
                     name_info = f" | Student: **{meta.get('name')}** ({meta.get('roll_number')})" if meta.get("name") else ""
                     dept_info = f" | Dept: `{meta.get('department')}`" if meta.get("department") else ""
@@ -926,11 +1107,11 @@ def _render_admin_tab() -> None:
 
     # 3. Model Accountability & Cross-Language Bias Metrics (Module 4)
     st.markdown("### Evaluation & Cross-Language Fairness")
-    st.caption("Benchmark the unified Hybrid Decision Engine (k-NN Semantic Memory + Multimode AI + Keyword Anchoring) across English, Hindi, Tamil, Hinglish, and Tanglish.")
+    st.caption("Benchmark the unified Hybrid Decision Engine across English, Hindi, Tamil, Hinglish, and Tanglish.")
 
     eval_c1, eval_c2 = st.columns(2)
     with eval_c1:
-        st.info("⚡ **Centralized Hybrid Workflow**: Evaluates the identical production pipeline used during student ingestion — unifying cross-lingual k-NN vector memory, multi-aspect detection, and keyword anchoring.")
+        st.info("**Centralized Hybrid Workflow**: Evaluates the identical production pipeline used during student ingestion — unifying cross-lingual k-NN vector memory, multi-aspect detection, and keyword anchoring.")
     with eval_c2:
         include_db = st.checkbox(
             "Include Live Human-Verified DB Records",
@@ -964,7 +1145,7 @@ def _render_admin_tab() -> None:
 
     cache_info = load_eval_cache()
     if cache_info:
-        st.caption(f"💾 Local prediction cache: **{len(cache_info)}** pre-computed result(s).")
+        st.caption(f"Local prediction cache: **{len(cache_info)}** pre-computed result(s).")
         if st.button("Clear Prediction Cache", key="clear_cache_btn"):
             clear_eval_cache()
             st.success("Evaluation cache cleared.")
@@ -993,7 +1174,7 @@ def _render_admin_tab() -> None:
     if report:
         if "comparison" in report:
             comp = report["comparison"]
-            st.markdown("#### ⚖️ Head-to-Head Comparison: LLM vs JEV")
+            st.markdown("#### Head-to-Head Comparison: LLM vs JEV")
 
             sent_c = comp["sentiment_f1"]
             asp_c = comp["aspect_f1"]
@@ -1001,20 +1182,20 @@ def _render_admin_tab() -> None:
 
             c1, c2, c3, c4 = st.columns(4)
             c1.metric(
-                "Sentiment F1 (LLM ➔ JEV)",
-                f"{sent_c['llm']:.2f} ➔ {sent_c['jev']:.2f}",
+                "Sentiment F1 (LLM -> JEV)",
+                f"{sent_c['llm']:.2f} -> {sent_c['jev']:.2f}",
                 delta=f"{sent_c['delta']:+.2f}",
             )
             c2.metric(
-                "Aspect F1 (LLM ➔ JEV)",
-                f"{asp_c['llm']:.2f} ➔ {asp_c['jev']:.2f}",
+                "Aspect F1 (LLM -> JEV)",
+                f"{asp_c['llm']:.2f} -> {asp_c['jev']:.2f}",
                 delta=f"{asp_c['delta']:+.2f}",
             )
             if "urgency_f1" in comp:
                 urg_c = comp["urgency_f1"]
                 c3.metric(
-                    "Urgency F1 (LLM ➔ JEV)",
-                    f"{urg_c['llm']:.2f} ➔ {urg_c['jev']:.2f}",
+                    "Urgency F1 (LLM -> JEV)",
+                    f"{urg_c['llm']:.2f} -> {urg_c['jev']:.2f}",
                     delta=f"{urg_c['delta']:+.2f}",
                 )
             else:
@@ -1035,7 +1216,7 @@ def _render_admin_tab() -> None:
             st.markdown("**Macro F1: LLM vs JEV**")
             st.bar_chart(comp_df)
 
-            llm_tab, jev_tab = st.tabs(["🤖 LLM Breakdown", "⚡ JEV Breakdown"])
+            llm_tab, jev_tab = st.tabs(["LLM Breakdown", "JEV Breakdown"])
             with llm_tab:
                 _render_single_eval_report(report["llm"])
             with jev_tab:
@@ -1048,17 +1229,18 @@ def main() -> None:
     """Configure and render the Multilingual Campus Feedback Analyzer Streamlit app."""
     st.set_page_config(
         page_title="Multilingual Campus Feedback Analyzer",
-        page_icon="🎓",
+        page_icon=None,
         layout="wide",
+        initial_sidebar_state="collapsed",
     )
+
+    _inject_shadcn_css()
 
     with closing(init_relational_db()):
         pass
 
     st.title("Multilingual Campus Feedback Analyzer")
-    st.caption("Privacy-first local AI feedback classification, semantic search, and fairness auditing.")
-
-    _render_sidebar()
+    st.caption("Privacy-first feedback classification, semantic search, and fairness auditing.")
 
     tab1, tab2 = st.tabs(["Student Input", "Admin Dashboard"])
     with tab1:
