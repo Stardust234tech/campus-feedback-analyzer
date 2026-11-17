@@ -49,25 +49,23 @@ A privacy-first, locally-hosted AI pipeline designed to analyze student feedback
    ollama run qwen2.5:1.5b
    ```
 
-## Dual Analysis Modes: LLM Mode & JEV Mode
+## Hybrid Decision Architecture: Local LLM + JEV Cloud + k-NN
 
-The system features two selectable analysis engines, toggleable via buttons in both the sidebar and student input interface:
+The system operates a cooperative execution pipeline combining three complementary components:
 
-1. **🤖 LLM Mode (Local CPU Ollama)**:
+1. **Local LLM Engine (Ollama)**:
    - Uses local `qwen2.5:1.5b` served via Ollama (`http://localhost:11434`).
    - 100% offline, privacy-first, zero cost, no external cloud dependencies.
-   - Generates structured schema-validated JSON with sentiment, aspect, urgency, and actionable English theme.
+   - Deep reasoning for native Indic scripts (Tamil, Hindi), colloquial slang (Tanglish, Hinglish), multi-aspect extraction, and actionable English themes.
 
-2. **⚡ JEV Mode (OpenCode Zen System One)**:
+2. **JEV System One (TypeSafe AI / OpenCode Zen)**:
    - Uses the TypeSafe AI / OpenCode Zen System One decision API (`https://opencode.ai/zen/v1/systemone` or `https://api.typesafe.ai/v1/systemone` with model `jev-1.13-free`).
-   - Fast, typed decision modeling for high-throughput feedback classification.
-   - Configurable in `.env` or interactively in the Streamlit sidebar (API key and endpoint preset).
-   - Generates typed criteria choices and automated campus action themes.
+   - Fast, deterministic decision modeling for high-throughput classification of standard English feedback.
+   - Configurable in `.env` or in the Admin Dashboard system configuration panel.
 
-### Activating Modes via Buttons
-- **Sidebar & Form Mode Buttons**: Switch active engine at any time with `🤖 LLM Mode` and `⚡ JEV Mode`.
-- **Direct Submission Buttons**: Click `🤖 Submit (LLM Mode)` or `⚡ Submit (JEV Mode)` to route the current feedback directly through your chosen engine.
-- Stored records in SQLite and FAISS track which engine analyzed each submission (`engine: "llm"` vs `engine: "jev"`).
+3. **k-NN Vector Memory (FAISS + Paraphrase-Multilingual-MiniLM-L12-v2)**:
+   - Queries historical verified campus tickets.
+   - High-confidence memory override (similarity >= 0.65) anchors predictions to verified ground truth.
 
 ## Module 1: Local LLM Engine (`src/llm_engine.py`)
 

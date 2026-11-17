@@ -44,6 +44,7 @@ chroma_db/
 .ruff_cache/
 *.log
 *eval_cache.json
+scratch/
 
 # Model caches (if stored locally)
 .cache/
