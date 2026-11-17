@@ -1,12 +1,11 @@
 # Low-Cost Multilingual Campus Feedback Analyzer
 
-A privacy-first, locally-hosted AI pipeline designed to analyze student feedback in **English**, **Hindi**, and **Tamil** without relying on paid cloud APIs. See [project_blueprint.md](project_blueprint.md) for the full architecture and module specifications.
+A privacy-first, locally-hosted AI pipeline designed to analyze student feedback in **English**, **Hindi**, **Tamil**, **Hinglish**, and **Tanglish** without relying on paid cloud APIs.
 
 ## Project Structure
 
 ```text
 .
-├── project_blueprint.md        # Architecture & module implementation guide
 ├── pytest.ini                  # Pytest configuration & integration markers
 ├── requirements.txt            # Python dependencies
 ├── .env.example                # Environment variable template
