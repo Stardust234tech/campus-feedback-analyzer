@@ -61,6 +61,7 @@ from src.llm_engine import (
     DEPARTMENT_SUBJECTS,
     parse_aspect_list,
     predict_hybrid_pipeline,
+    validate_feedback_query,
 )
 
 DetectorFactory.seed = 0
@@ -390,12 +391,37 @@ def _render_student_tab() -> None:
             st.rerun()
 
     if analyze_clicked:
-        if not user_text.strip():
+        clean_query = user_text.strip()
+        if not clean_query:
             st.warning("Please enter some feedback text before submitting.")
             return
 
         res_name = student_name.strip() if student_name and student_name.strip() else "Student"
         res_roll = student_roll.strip() if student_roll and student_roll.strip() else "N/A"
+
+        # Pre-validate query for Keystroke Gibberish & Out-of-Domain noise
+        validation = validate_feedback_query(clean_query)
+        if not validation["is_valid"]:
+            st.session_state.pop("ticket_draft", None)
+            err_type = validation.get("error_type")
+            err_msg = validation.get("message", "Invalid input.")
+            if err_type == "GIBBERISH":
+                st.error(
+                    f"🚨 **Unintelligible Input / Keystroke Noise Detected**\n\n"
+                    f"{err_msg}\n\n"
+                    "👉 **What to do**: *Please describe your issue using meaningful words in English, Hindi, Tamil, Hinglish, or Tanglish.*"
+                )
+            elif err_type == "OUT_OF_DOMAIN":
+                st.warning(
+                    f"⚠️ **Off-Topic / Non-Campus Query Detected**\n\n"
+                    f"{err_msg}\n\n"
+                    "ℹ️ **What to do**: *This portal is reserved for campus grievances and queries "
+                    "(e.g., Hostel, Academics, Mess/Food, Wi-Fi & IT, Electrical & Plumbing, Faculty, Transport, Admin & Fees, Classroom). "
+                    "Please submit an issue related to college or campus facilities.*"
+                )
+            else:
+                st.error(f"⚠️ {err_msg}")
+            return
 
         with st.spinner("Analyzing query and preparing contextual questions..."):
             try:
@@ -404,19 +430,26 @@ def _render_student_tab() -> None:
 
                 # Unified Hybrid Pipeline: k-NN semantic memory + Multimode AI + Keyword anchoring
                 ai_results = predict_hybrid_pipeline(
-                    user_text.strip(),
+                    clean_query,
                     api_key=api_key,
                     endpoint=endpoint,
                 )
                 if not isinstance(ai_results, dict) or "error" in ai_results:
-                    st.error(f"Analysis failed: {ai_results.get('error', 'Unknown error') if isinstance(ai_results, dict) else 'Failed'}")
+                    err_type = ai_results.get("error_type") if isinstance(ai_results, dict) else None
+                    err_msg = ai_results.get("error", "Unknown error") if isinstance(ai_results, dict) else "Failed"
+                    if err_type == "GIBBERISH":
+                        st.error(f"🚨 **Unintelligible Input**: {err_msg}")
+                    elif err_type == "OUT_OF_DOMAIN":
+                        st.warning(f"⚠️ **Off-Topic / Non-Campus Query**: {err_msg}")
+                    else:
+                        st.error(f"Analysis failed: {err_msg}")
                     return
 
                 st.session_state["ticket_draft"] = {
                     "name": res_name,
                     "roll_number": res_roll,
                     "department": student_dept,
-                    "raw_text": user_text.strip(),
+                    "raw_text": clean_query,
                     "analysis": ai_results,
                     "predicted_aspect": ai_results.get("aspect", "Infrastructure"),
                     "mode": "hybrid",

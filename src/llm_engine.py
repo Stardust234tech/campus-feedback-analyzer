@@ -16,6 +16,12 @@ from dotenv import load_dotenv
 import ollama
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
+from src.query_validator import (
+    is_keystroke_gibberish,
+    is_out_of_domain,
+    validate_feedback_query,
+)
+
 DEFAULT_OLLAMA_MODEL = "qwen2.5:1.5b"
 DEFAULT_OLLAMA_HOST = "http://localhost:11434"
 
@@ -896,6 +902,14 @@ def predict_hybrid_pipeline(
       4. Explicit keyword anchoring for the primary aspect.
     """
     clean_text = str(feedback_text).strip()
+    val = validate_feedback_query(clean_text, db_path=db_path, index_path=chroma_path)
+    if not val["is_valid"]:
+        return {
+            "error": val["message"],
+            "error_type": val["error_type"],
+            "is_valid": False,
+        }
+
     knn_pred = None
     if use_knn:
         try:
