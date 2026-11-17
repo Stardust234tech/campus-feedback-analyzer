@@ -297,39 +297,40 @@ def test_streamlit_app_department_specific_subject_filtering(monkeypatch):
     assert "Concrete Technology & Cement Chemistry" not in subj_box2.options
 
 
-def test_streamlit_app_evaluation_comparison_mode(monkeypatch):
-    monkeypatch.setattr(
-        "src.evaluation.compare_engines_evaluation",
-        lambda *args, **kwargs: {
-            "llm": {
-                "sentiment": {"global_f1": 0.85, "max_language_gap": 0.1, "worst_language": "ta", "best_language": "en", "language_breakdown": {"en": 0.9, "ta": 0.8}},
-                "aspect": {"global_f1": 0.82, "max_language_gap": 0.08, "worst_language": "ta", "best_language": "en", "language_breakdown": {"en": 0.85, "ta": 0.77}},
-                "total_samples": 10,
-                "error_count": 0,
-            },
-            "jev": {
-                "sentiment": {"global_f1": 0.92, "max_language_gap": 0.05, "worst_language": "ta", "best_language": "en", "language_breakdown": {"en": 0.95, "ta": 0.9}},
-                "aspect": {"global_f1": 0.89, "max_language_gap": 0.06, "worst_language": "ta", "best_language": "en", "language_breakdown": {"en": 0.92, "ta": 0.86}},
-                "total_samples": 10,
-                "error_count": 0,
-            },
-            "comparison": {
-                "sentiment_f1": {"llm": 0.85, "jev": 0.92, "delta": 0.07},
-                "aspect_f1": {"llm": 0.82, "jev": 0.89, "delta": 0.07},
-                "sentiment_accuracy": {"llm": 0.85, "jev": 0.92, "delta": 0.07},
-                "aspect_accuracy": {"llm": 0.82, "jev": 0.89, "delta": 0.07},
-                "latency": {"llm_total": 4.5, "jev_total": 0.8, "llm_avg": 0.45, "jev_avg": 0.08},
-                "total_samples": 10,
-            },
+def test_streamlit_app_centralized_hybrid_evaluation(monkeypatch):
+    mock_report = {
+        "engine": "hybrid",
+        "total_samples": 10,
+        "error_count": 0,
+        "cache_hits": 5,
+        "sentiment": {
+            "global_f1": 0.88,
+            "global_accuracy": 0.88,
+            "max_language_gap": 0.05,
+            "best_language": "en",
+            "worst_language": "hi",
+            "language_breakdown": {"en": 0.90, "hi": 0.85, "ta": 0.88},
+            "class_breakdown": {"Positive": 0.90, "Negative": 0.85, "Neutral": 0.88},
         },
-    )
+        "aspect": {
+            "global_f1": 0.84,
+            "global_accuracy": 0.80,
+            "max_language_gap": 0.06,
+            "best_language": "en",
+            "worst_language": "ta",
+            "language_breakdown": {"en": 0.86, "hi": 0.84, "ta": 0.80},
+            "class_breakdown": {"Hostel": 0.85, "Faculty": 0.88},
+        },
+        "misclassifications": [],
+    }
+    monkeypatch.setattr("app.evaluate_engine", lambda *a, **kw: mock_report)
+    monkeypatch.setattr("src.evaluation.evaluate_engine", lambda *a, **kw: mock_report)
 
     at = AppTest.from_file(APP_PATH, default_timeout=30).run()
-    at.radio(key="eval_engine_choice").set_value("⚖️ Compare Both (LLM vs JEV)").run()
     at.button(key="run_eval_btn").click().run()
 
     assert not at.exception
-    assert any("Head-to-Head Comparison: LLM vs JEV" in md.value for md in at.markdown)
+    assert any("Cross-Language Performance" in md.value for md in at.markdown)
 
 
 def test_streamlit_app_student_aspect_correction_and_admin_alert(monkeypatch):

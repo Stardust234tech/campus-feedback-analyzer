@@ -60,6 +60,7 @@ from src.llm_engine import (
     get_subjects_for_department,
     DEPARTMENT_SUBJECTS,
     parse_aspect_list,
+    predict_hybrid_pipeline,
 )
 
 DetectorFactory.seed = 0
@@ -401,32 +402,15 @@ def _render_student_tab() -> None:
                 api_key = st.session_state.get("jev_api_key") or os.getenv("JEV_API_KEY") or os.getenv("OPENCODE_API_KEY")
                 endpoint = st.session_state.get("jev_endpoint") or os.getenv("JEV_ENDPOINT") or DEFAULT_OPENCODE_ENDPOINT
 
-                # Option 1: Cross-lingual semantic k-NN classification on verified reference embeddings
-                query_vector = get_embedding(user_text.strip())
-                knn_pred = predict_aspect_sentiment_knn(query_vector, k=3)
-
-                ai_results = analyze_feedback_multimode(
+                # Unified Hybrid Pipeline: k-NN semantic memory + Multimode AI + Keyword anchoring
+                ai_results = predict_hybrid_pipeline(
                     user_text.strip(),
-                    mode="hybrid",
                     api_key=api_key,
                     endpoint=endpoint,
                 )
-                if "error" in ai_results:
-                    st.error(f"Analysis failed: {ai_results['error']}")
+                if not isinstance(ai_results, dict) or "error" in ai_results:
+                    st.error(f"Analysis failed: {ai_results.get('error', 'Unknown error') if isinstance(ai_results, dict) else 'Failed'}")
                     return
-
-                # Option 1: Cross-lingual semantic k-NN classification on verified reference embeddings
-                # Only override if k-NN is genuinely confident (>= 0.65 similarity), avoiding noise
-                if knn_pred and float(knn_pred.get("confidence", 0.0)) >= 0.65:
-                    ai_results["aspect"] = knn_pred["aspect"]
-                    ai_results["aspects"] = knn_pred.get("aspects") or [knn_pred["aspect"]]
-                    ai_results["sentiment"] = knn_pred["sentiment"]
-                    ai_results["knn_confidence"] = knn_pred["confidence"]
-
-                # Anchor check: prioritize explicit aspect keywords mentioned directly in the feedback
-                anchored_aspects = anchor_aspect_by_keywords(user_text.strip(), ai_results.get("aspects") or [ai_results.get("aspect")])
-                ai_results["aspects"] = anchored_aspects
-                ai_results["aspect"] = anchored_aspects[0]
 
                 st.session_state["ticket_draft"] = {
                     "name": res_name,
@@ -909,22 +893,17 @@ def _render_admin_tab() -> None:
 
     # 3. Model Accountability & Cross-Language Bias Metrics (Module 4)
     st.markdown("### Evaluation & Cross-Language Fairness")
-    st.caption("Benchmark local LLM vs JEV System One across English, Hindi, Tamil, Hinglish, and Tanglish.")
+    st.caption("Benchmark the unified Hybrid Decision Engine (k-NN Semantic Memory + Multimode AI + Keyword Anchoring) across English, Hindi, Tamil, Hinglish, and Tanglish.")
 
     eval_c1, eval_c2 = st.columns(2)
     with eval_c1:
-        eval_engine_choice = st.radio(
-            "Evaluation Engine",
-            options=["🤖 LLM Mode", "⚡ JEV Mode", "⚖️ Compare Both (LLM vs JEV)"],
-            index=0,
-            key="eval_engine_choice",
-        )
+        st.info("⚡ **Centralized Hybrid Workflow**: Evaluates the identical production pipeline used during student ingestion — unifying cross-lingual k-NN vector memory, multi-aspect detection, and keyword anchoring.")
     with eval_c2:
         include_db = st.checkbox(
             "Include Live Human-Verified DB Records",
             value=False,
             key="eval_include_db_verified",
-            help="Merges verified records from SQLite with the base benchmark dataset.",
+            help="Merges verified records from SQLite with the base benchmark dataset so k-NN evaluates against live campus corrections.",
         )
         use_cache = st.checkbox(
             "Use Local Prediction Cache (Saves JEV credits)",
@@ -964,36 +943,16 @@ def _render_admin_tab() -> None:
                 api_key = st.session_state.get("jev_api_key") or os.getenv("JEV_API_KEY") or os.getenv("OPENCODE_API_KEY")
                 endpoint = st.session_state.get("jev_endpoint") or os.getenv("JEV_ENDPOINT") or DEFAULT_OPENCODE_ENDPOINT
 
-                if "Compare Both" in eval_engine_choice:
-                    report = compare_engines_evaluation(
-                        combined_dataset,
-                        use_cache=use_cache,
-                        api_key=api_key,
-                        endpoint=endpoint,
-                        limit=int(sample_limit),
-                    )
-                    st.session_state["last_eval_report"] = report
-                    st.session_state["eval_mode"] = "comparison"
-                elif "JEV" in eval_engine_choice:
-                    report = evaluate_engine(
-                        combined_dataset,
-                        engine="jev",
-                        use_cache=use_cache,
-                        api_key=api_key,
-                        endpoint=endpoint,
-                        limit=int(sample_limit),
-                    )
-                    st.session_state["last_eval_report"] = report
-                    st.session_state["eval_mode"] = "single"
-                else:
-                    report = evaluate_engine(
-                        combined_dataset,
-                        engine="llm",
-                        use_cache=use_cache,
-                        limit=int(sample_limit),
-                    )
-                    st.session_state["last_eval_report"] = report
-                    st.session_state["eval_mode"] = "single"
+                report = evaluate_engine(
+                    combined_dataset,
+                    engine="hybrid",
+                    use_cache=use_cache,
+                    api_key=api_key,
+                    endpoint=endpoint,
+                    limit=int(sample_limit),
+                )
+                st.session_state["last_eval_report"] = report
+                st.session_state["eval_mode"] = "single"
             except Exception as exc:
                 st.error(f"Evaluation failed: {exc}")
 

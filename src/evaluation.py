@@ -442,6 +442,14 @@ def evaluate_engine(
 
         if predict_fn is not None:
             pred = predict_fn(clean_text)
+        elif resolved_engine in ("hybrid", "pipeline"):
+            from src.llm_engine import predict_hybrid_pipeline
+
+            pred = predict_hybrid_pipeline(
+                clean_text,
+                api_key=api_key,
+                endpoint=endpoint,
+            )
         else:
             from src.llm_engine import analyze_feedback_multimode
 

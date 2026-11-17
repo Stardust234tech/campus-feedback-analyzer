@@ -812,3 +812,62 @@ def audit_classification(
     except Exception:
         return 0, fallback_reason
 
+
+def predict_hybrid_pipeline(
+    feedback_text: str,
+    *,
+    api_key: str | None = None,
+    endpoint: str | None = None,
+    db_path: Any = None,
+    chroma_path: Any = None,
+    use_knn: bool = True,
+    k: int = 3,
+    knn_threshold: float = 0.65,
+) -> dict[str, Any]:
+    """Execute the full end-to-end production hybrid classification pipeline.
+
+    Unifies:
+      1. Multilingual vector embedding & k-NN memory on verified reference tickets.
+      2. Multimode AI decision classification (TypeSafe JEV + Local Ollama LLM fallback).
+      3. Confidence-gated k-NN adjustment (>= 0.65 similarity).
+      4. Explicit keyword anchoring for the primary aspect.
+    """
+    clean_text = str(feedback_text).strip()
+    knn_pred = None
+    if use_knn:
+        try:
+            from src.embedding_engine import get_embedding
+            from src.db_manager import predict_aspect_sentiment_knn
+
+            query_vector = get_embedding(clean_text)
+            knn_pred = predict_aspect_sentiment_knn(
+                query_vector,
+                k=k,
+                db_path=db_path,
+                chroma_path=chroma_path,
+            )
+        except Exception:
+            knn_pred = None
+
+    ai_results = analyze_feedback_multimode(
+        clean_text,
+        mode="hybrid",
+        api_key=api_key,
+        endpoint=endpoint,
+    )
+    if not isinstance(ai_results, dict) or "error" in ai_results:
+        return ai_results
+
+    if knn_pred and float(knn_pred.get("confidence", 0.0)) >= knn_threshold:
+        ai_results["aspect"] = knn_pred["aspect"]
+        ai_results["aspects"] = knn_pred.get("aspects") or [knn_pred["aspect"]]
+        ai_results["sentiment"] = knn_pred["sentiment"]
+        ai_results["knn_confidence"] = knn_pred["confidence"]
+
+    anchored = anchor_aspect_by_keywords(clean_text, ai_results.get("aspects") or [ai_results.get("aspect")])
+    ai_results["aspects"] = anchored
+    ai_results["aspect"] = anchored[0]
+    ai_results["engine"] = "hybrid"
+    return ai_results
+
+

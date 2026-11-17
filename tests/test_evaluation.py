@@ -353,3 +353,34 @@ def test_select_balanced_subset_stratification():
     assert len(select_balanced_subset(df, None)) == 50
 
 
+def test_predict_hybrid_pipeline_and_evaluation(monkeypatch, tmp_path):
+    from src.llm_engine import predict_hybrid_pipeline
+    from src.evaluation import evaluate_engine
+
+    monkeypatch.setattr(
+        "src.llm_engine.analyze_feedback_multimode",
+        lambda text, **kw: {
+            "sentiment": "Negative",
+            "aspect": "Classroom",
+            "aspects": ["Classroom"],
+            "urgency": "High",
+            "theme": "Issue reported",
+            "engine": "llm",
+        },
+    )
+
+    res = predict_hybrid_pipeline("The faculty members explain concepts very patiently", use_knn=False)
+    assert res["aspect"] == "Faculty"
+    assert res["engine"] == "hybrid"
+
+    df = pd.DataFrame([
+        {"raw_text": "The faculty was helpful", "language": "en", "sentiment": "Positive", "aspect": "Faculty", "urgency": "Low"},
+        {"raw_text": "The hostel room is dirty", "language": "en", "sentiment": "Negative", "aspect": "Hostel", "urgency": "High"},
+    ])
+    cache_path = tmp_path / "hybrid_cache.json"
+    report = evaluate_engine(df, engine="hybrid", use_cache=False, cache_path=cache_path)
+    assert report["engine"] == "hybrid"
+    assert "sentiment" in report and "aspect" in report
+
+
+
