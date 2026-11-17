@@ -6,7 +6,6 @@ A privacy-first, locally-hosted AI pipeline designed to analyze student feedback
 
 ```text
 .
-├── pytest.ini                  # Pytest configuration & integration markers
 ├── requirements.txt            # Python dependencies
 ├── .env.example                # Environment variable template
 ├── .env                        # Local environment variables (gitignored)
@@ -17,17 +16,14 @@ A privacy-first, locally-hosted AI pipeline designed to analyze student feedback
 │   ├── jev_engine.py           # JEV System One / OpenCode Zen decision engine
 │   ├── embedding_engine.py     # Module 2: Multilingual Sentence Transformers
 │   ├── db_manager.py           # Module 3: SQLite/MySQL & FAISS/ChromaDB setup
-│   └── evaluation.py           # Module 4: F1 and Cross-Language Bias metrics
+│   ├── evaluation.py           # Module 4: F1 and Cross-Language Bias metrics
+│   └── query_validator.py      # Input validation & domain guard
 ├── data/
-│   └── human_labelled_test.csv # Ground truth dataset for evaluation
-└── tests/
+│   ├── human_labelled_test.csv # Ground truth dataset for evaluation
+│   └── seed_reference_verified.py # Reference dataset for k-NN memory
+└── scripts/
     ├── __init__.py
-    ├── test_llm_engine.py      # Tests for Module 1
-    ├── test_jev_engine.py      # Tests for JEV Engine & Multi-mode
-    ├── test_embedding_engine.py # Tests for Module 2
-    ├── test_db_manager.py      # Tests for Module 3
-    ├── test_evaluation.py      # Tests for Module 4
-    └── test_app.py             # Tests for Module 5
+    └── migrate_aspect_arrays.py# Database migration utility
 ```
 
 ## Setup
@@ -105,14 +101,3 @@ In a second terminal (with `.venv` activated):
 ```powershell
 streamlit run app.py
 ```
-
-### Running Tests
-
-- **Unit tests only (fast, mocked models)**:
-  ```powershell
-  pytest -m "not integration" -v
-  ```
-- **Live integration tests** (requires Ollama with `qwen2.5:1.5b` and/or downloading the Hugging Face embedding model):
-  ```powershell
-  $env:RUN_OLLAMA_INTEGRATION="1"; $env:RUN_EMBEDDING_INTEGRATION="1"; pytest -v
-  ```

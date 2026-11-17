@@ -14,5 +14,3 @@ langdetect
 pandas
 scikit-learn
 
-# Testing
-pytest
