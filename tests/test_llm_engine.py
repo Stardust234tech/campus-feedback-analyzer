@@ -17,8 +17,10 @@ from src.llm_engine import (
     SENTIMENTS,
     URGENCY_LEVELS,
     analyze_feedback,
+    anchor_aspect_by_keywords,
     get_aspect_followup_questions,
     parse_aspect_list,
+    refine_sentiment_by_linguistic_cues,
 )
 
 
@@ -455,6 +457,66 @@ def test_na_options_available_in_followup_question_dropdowns():
             opts = sq["options"]
             has_na = any("N/A" in opt or "Not Applicable" in opt for opt in opts)
             assert has_na, f"Question '{sq['label']}' in aspect '{aspect}' has options without N/A: {opts}"
+
+
+def test_anchor_aspect_by_keywords_tamil_agglutination():
+    """Verify root stem matching handles agglutinated Tamil suffixes like locative -த்தில்."""
+    # நூலகத்தில் (in the library) -> Library
+    res_lib = anchor_aspect_by_keywords("நூலகத்தில் புதிய புத்தகங்கள் உள்ளன", ["Infrastructure"])
+    assert res_lib[0] == "Library"
+
+    # விடுதி அறைகளில் மின்விசிறி -> Hostel, Electrical & Plumbing
+    res_multi = anchor_aspect_by_keywords("விடுதி அறைகளில் மின்விசிறி பழுதாகி உள்ளது", ["Academics"])
+    assert res_multi[0] == "Hostel"
+    assert "Electrical & Plumbing" in res_multi
+
+    # கல்லூரி உணவகத்தில் உணவு -> Food
+    res_food = anchor_aspect_by_keywords("கல்லூரி உணவகத்தில் உணவு சுவையாக இல்லை", ["Infrastructure"])
+    assert res_food[0] == "Food"
+
+
+def test_anchor_aspect_by_keywords_hindi_support():
+    """Verify Hindi script keywords anchor correctly."""
+    res_hostel_water = anchor_aspect_by_keywords("हॉस्टल के बाथरूम में पानी नहीं आ रहा है।", ["Academics"])
+    assert res_hostel_water[0] == "Hostel"
+    assert "Electrical & Plumbing" in res_hostel_water
+
+    res_bus = anchor_aspect_by_keywords("कॉलेज बस समय पर नहीं आ रही है", ["Infrastructure"])
+    assert res_bus[0] == "Transport"
+
+
+def test_refine_sentiment_by_linguistic_cues():
+    """Verify Tamil and Hindi sentiment cues correct LLM tokenizer misclassifications."""
+    # Tamil Negative
+    assert refine_sentiment_by_linguistic_cues("கல்லூரி உணவகத்தில் உணவு சுவையாகவும் சுகாதாரமாகவும் இல்லை.", "Positive") == "Negative"
+    assert refine_sentiment_by_linguistic_cues("மின்விசிறி பழுதாகி வெப்பம் அதிகமாக உள்ளது.", "Neutral") == "Negative"
+    assert refine_sentiment_by_linguistic_cues("தண்ணீர் கசிவு ஏற்படுகிறது.", "Positive") == "Negative"
+
+    # Tamil Positive
+    assert refine_sentiment_by_linguistic_cues("இணைய வசதி மிகவும் பயனுள்ளதாக உள்ளது.", "Negative") == "Positive"
+    assert refine_sentiment_by_linguistic_cues("பொறுமையாக விளக்கி புரிய வைத்தார்.", "Negative") == "Positive"
+
+    # Tamil Neutral
+    assert refine_sentiment_by_linguistic_cues("கட்டண ரசீது நிர்வாக அலுவலகத்தில் இன்று வழங்கப்பட்டது.", "Negative") == "Neutral"
+    assert refine_sentiment_by_linguistic_cues("மதிப்பெண் பட்டியல் இணையதளத்தில் வெளியிடப்பட்டுள்ளது.", "Negative") == "Neutral"
+
+    # Hindi Negative
+    assert refine_sentiment_by_linguistic_cues("हॉस्टल के बाथरूम में पानी नहीं आ रहा है।", "Positive") == "Negative"
+    assert refine_sentiment_by_linguistic_cues("स्ट्रीट लाइट काम नहीं कर रही है।", "Neutral") == "Negative"
+
+    # Hindi Positive
+    assert refine_sentiment_by_linguistic_cues("कठिन विषयों को बहुत सरल उदाहरणों से समझाया।", "Negative") == "Positive"
+    assert refine_sentiment_by_linguistic_cues("शांतिपूर्ण माहौल बहुत अच्छा है।", "Negative") == "Positive"
+
+    # Hindi Neutral
+    assert refine_sentiment_by_linguistic_cues("परीक्षा पंजीकरण की अंतिम तिथि सूचना पट्ट पर जारी कर दी गई है।", "Negative") == "Neutral"
+
+    # Preserves English, Hinglish, and Tanglish untouched
+    assert refine_sentiment_by_linguistic_cues("The food is terrible", "Negative") == "Negative"
+    assert refine_sentiment_by_linguistic_cues("The food is great", "Positive") == "Positive"
+    assert refine_sentiment_by_linguistic_cues("sapadu romba mosam", "Negative") == "Negative"
+    assert refine_sentiment_by_linguistic_cues("professors bohot acha padhate hain", "Positive") == "Positive"
+
 
 
 

@@ -146,38 +146,95 @@ def parse_aspect_list(value: Any, max_items: int = 3) -> list[str]:
     return matched if matched else ["Infrastructure"]
 
 
+def refine_sentiment_by_linguistic_cues(text: str, current_sentiment: str = "Neutral") -> str:
+    """Refine sentiment for low-resource or agglutinative scripts (Tamil, Hindi)
+    where small local LLMs frequently misclassify positive/neutral statements as negative.
+    """
+    if not text or not isinstance(text, str):
+        return current_sentiment
+
+    t = text.lower()
+
+    # Tamil native cues (Unicode-only, won't match English/Hinglish/Tanglish)
+    ta_negative_cues = [
+        "இல்லை", "வராமல்", "தாமதமாகிறது", "தாமதம்", "பழுதாகி", "கசிவு",
+        "வேலை செய்யவில்லை", "மோசம்", "பழுது", "மோசமான", "பிரச்சனை", "கடினம்"
+    ]
+    ta_positive_cues = [
+        "பயனுள்ளதாக", "புரிய வைத்தார்", "புரியவைத்தார்", "தெளிவாகவும்", "பொறுமையாகவும்",
+        "தெளிவாக", "பொறுமையாக", "சீராக", "நன்றாக", "சிறப்பாக", "பயனுள்ளது"
+    ]
+    ta_neutral_cues = [
+        "வழங்கப்பட்டது", "வெளியிடப்பட்டுள்ளது", "அறிவிக்கப்பட்டுள்ளது", "பதிவு செய்யப்பட்டுள்ளது",
+        "விநியோகிக்கப்பட்டது", "முடிவுகள் மற்றும் மதிப்பெண்"
+    ]
+
+    # Hindi native cues (Unicode-only)
+    hi_negative_cues = [
+        "नहीं आ रहा", "काम नहीं कर रही", "खराब", "बासी", "धीमी गति", "शोर",
+        "तबीयत खराब", "नहीं आ रही है", "गंदा", "गंदगी", "टूट"
+    ]
+    hi_positive_cues = [
+        "सरल उदाहरणों", "बहुत अच्छा", "तेजी से चल", "तेजी से चल रहे", "शांतिपूर्ण",
+        "उत्कृष्ट", "बेहतरीन", "मददगार", "सराहनीय", "सुविधाजनक"
+    ]
+    hi_neutral_cues = [
+        "जारी कर दी गई", "प्राप्त कर ली गई", "पंजीकरण की अंतिम तिथि", "घोषित की गई",
+        "प्रदान किया गया"
+    ]
+
+    for cue in ta_negative_cues + hi_negative_cues:
+        if cue in t:
+            return "Negative"
+    for cue in ta_positive_cues + hi_positive_cues:
+        if cue in t:
+            return "Positive"
+    for cue in ta_neutral_cues + hi_neutral_cues:
+        if cue in t:
+            return "Neutral"
+    return current_sentiment
+
+
 def anchor_aspect_by_keywords(text: str, current_aspects: Any = None) -> list[str]:
-    """Ensure explicit mentions of campus aspect keywords are prioritized as primary aspect."""
+    """Ensure explicit mentions of campus aspect keywords are prioritized as primary aspect(s)."""
     base_aspects = parse_aspect_list(current_aspects)
     if not text or not isinstance(text, str):
         return base_aspects
     t = text.lower()
     explicit_priorities = [
-        ("Faculty", ["faculty", "professor", "professors", "prof", "teacher", "teachers", "lecturer", "प्रोफेसर", "பேராசிரியர்"]),
-        ("Food", ["mess", "canteen", "cafeteria", "khana", "sapadu", "dining hall", "खाना", "சாப்பாடு"]),
-        ("Library", ["library", "librarian", "reading hall", "पुस्तकालय", "நூலகம்"]),
+        ("Faculty", ["faculty", "professor", "professors", "prof", "teacher", "teachers", "lecturer", "प्रोफेसर", "शिक्षक", "பேராசிரியர்", "ஆசிரியர்"]),
+        ("Food", ["mess", "canteen", "cafeteria", "khana", "sapadu", "dining hall", "खाना", "சாப்பாடு", "உணவக", "உணவு"]),
+        ("Library", ["library", "librarian", "reading hall", "पुस्तकालय", "लाइब्रेरी", "நூலக"]),
         ("Classroom", ["classroom", "classrooms", "lecture hall", "blackboard", "whiteboard", "smartboard", "क्लासरूम", "வகுப்பறை"]),
         ("Transport", ["bus", "shuttle", "commute", "बस", "பேருந்து"]),
-        ("Medical & Health", ["clinic", "doctor", "health center", "ambulance", "hospital", "dispensary"]),
-        ("Sports & Gymnasium", ["gym", "gymnasium", "workout", "fitness center", "cricket ground", "football ground"]),
-        ("Security & Safety", ["security guard", "campus guard", "cctv", "ragging", "night patrol"]),
-        ("Hostel", ["hostel", "hostels", "dorm", "dorms", "warden", "roommate", "हॉस्टल", "விடுதி"]),
-        ("Internet & IT", ["wifi", "wi-fi", "internet", "lan connection", "campus portal"]),
-        ("Electrical & Plumbing", ["plumbing", "pipe leak", "water tap", "washroom tap", "ceiling fan", "geyser"]),
-        ("Admin & Accounts", ["fee receipt", "fees counter", "scholarship desk", "bonafide certificate", "accounts office"]),
-        ("Academics", ["exam timetable", "syllabus", "semester exam", "curriculum"]),
+        ("Medical & Health", ["clinic", "doctor", "health center", "ambulance", "hospital", "dispensary", "மருத்துவ"]),
+        ("Sports & Gymnasium", ["gym", "gymnasium", "workout", "fitness center", "cricket ground", "football ground", "விளையாட்டு"]),
+        ("Security & Safety", ["security guard", "campus guard", "cctv", "ragging", "night patrol", "பாதுகாப்பு"]),
+        ("Hostel", ["hostel", "hostels", "dorm", "dorms", "warden", "roommate", "हॉस्टल", "छात्रावास", "விடுதி"]),
+        ("Internet & IT", ["wifi", "wi-fi", "internet", "lan connection", "campus portal", "कम्प्यूटर", "कंप्यूटर", "इंटरनेट", "இணைய", "கணினி", "நெட்வொர்க்", "வைஃபை"]),
+        ("Electrical & Plumbing", ["plumbing", "pipe leak", "water tap", "washroom tap", "ceiling fan", "geyser", "बिजली", "पंखा", "स्ट्रीट लाइट", "पानी", "बाथरूम", "மின்விசிறி", "குழாய்", "தண்ணீர்"]),
+        ("Admin & Accounts", ["fee receipt", "fees counter", "scholarship desk", "bonafide certificate", "accounts office", "hall ticket", "फीस", "चालान", "रसीद", "पंजीकरण", "கட்டண", "ரசீது", "நிர்வாக", "அலுவலக"]),
+        ("Academics", ["exam timetable", "syllabus", "semester exam", "curriculum", "परीक्षा", "पाठ्यक्रम", "தேர்வு", "மதிப்பெண்", "பாடம்", "பாடங்க"]),
+        ("Infrastructure", ["सड़क", "ஆய்வக"]),
     ]
 
+    matched_priorities: list[str] = []
     for aspect_name, keywords in explicit_priorities:
         for kw in keywords:
             if re.match(r'^[a-zA-Z0-9\s\-]+$', kw):
                 if re.search(r'\b' + re.escape(kw) + r'\b', t):
-                    reordered = [aspect_name] + [a for a in base_aspects if a != aspect_name]
-                    return reordered[:3]
+                    if aspect_name not in matched_priorities:
+                        matched_priorities.append(aspect_name)
+                    break
             else:
                 if kw in t:
-                    reordered = [aspect_name] + [a for a in base_aspects if a != aspect_name]
-                    return reordered[:3]
+                    if aspect_name not in matched_priorities:
+                        matched_priorities.append(aspect_name)
+                    break
+
+    if matched_priorities:
+        combined = matched_priorities + [a for a in base_aspects if a not in matched_priorities]
+        return combined[:3]
 
     return base_aspects
 
@@ -660,7 +717,9 @@ def analyze_feedback(
 
         raw_content = _extract_message_content(response)
         validated = parse_feedback_response(raw_content)
-        return validated.model_dump()
+        data = validated.model_dump()
+        data["sentiment"] = refine_sentiment_by_linguistic_cues(feedback_text, data.get("sentiment", "Neutral"))
+        return data
     except (ValidationError, json.JSONDecodeError, ValueError, ollama.ResponseError) as exc:
         return {"error": str(exc)}
     except Exception as exc:
@@ -691,6 +750,7 @@ def analyze_feedback_multimode(
             anchored = anchor_aspect_by_keywords(feedback_text, jev_res.get("aspects") or [jev_res.get("aspect")])
             jev_res["aspects"] = anchored
             jev_res["aspect"] = anchored[0]
+            jev_res["sentiment"] = refine_sentiment_by_linguistic_cues(feedback_text, jev_res.get("sentiment", "Neutral"))
             return jev_res
         # If JEV fails with a connection or host error, fall back seamlessly to LLM
         err_msg = str(jev_res.get("error", ""))
@@ -702,6 +762,7 @@ def analyze_feedback_multimode(
                 anchored = anchor_aspect_by_keywords(feedback_text, fb_res.get("aspects") or [fb_res.get("aspect")])
                 fb_res["aspects"] = anchored
                 fb_res["aspect"] = anchored[0]
+                fb_res["sentiment"] = refine_sentiment_by_linguistic_cues(feedback_text, fb_res.get("sentiment", "Neutral"))
                 return fb_res
         return jev_res
 
@@ -725,6 +786,7 @@ def analyze_feedback_multimode(
                     anchored = anchor_aspect_by_keywords(feedback_text, jev_res.get("aspects") or [jev_res.get("aspect")])
                     jev_res["aspects"] = anchored
                     jev_res["aspect"] = anchored[0]
+                    jev_res["sentiment"] = refine_sentiment_by_linguistic_cues(feedback_text, jev_res.get("sentiment", "Neutral"))
                     return jev_res
             except Exception:
                 pass
@@ -738,6 +800,7 @@ def analyze_feedback_multimode(
         anchored = anchor_aspect_by_keywords(feedback_text, result.get("aspects") or [result.get("aspect")])
         result["aspects"] = anchored
         result["aspect"] = anchored[0]
+        result["sentiment"] = refine_sentiment_by_linguistic_cues(feedback_text, result.get("sentiment", "Neutral"))
 
     return result
 
@@ -867,6 +930,7 @@ def predict_hybrid_pipeline(
     anchored = anchor_aspect_by_keywords(clean_text, ai_results.get("aspects") or [ai_results.get("aspect")])
     ai_results["aspects"] = anchored
     ai_results["aspect"] = anchored[0]
+    ai_results["sentiment"] = refine_sentiment_by_linguistic_cues(clean_text, ai_results.get("sentiment", "Neutral"))
     ai_results["engine"] = "hybrid"
     return ai_results
 
