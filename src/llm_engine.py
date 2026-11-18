@@ -201,11 +201,10 @@ def refine_sentiment_by_linguistic_cues(text: str, current_sentiment: str = "Neu
     return current_sentiment
 
 
-def anchor_aspect_by_keywords(text: str, current_aspects: Any = None) -> list[str]:
-    """Ensure explicit mentions of campus aspect keywords are prioritized as primary aspect(s)."""
-    base_aspects = parse_aspect_list(current_aspects)
+def detect_explicit_keyword_aspects(text: str) -> list[str]:
+    """Return campus aspects explicitly signaled by unambiguous domain keywords in text."""
     if not text or not isinstance(text, str):
-        return base_aspects
+        return []
     t = text.lower()
     explicit_priorities = [
         ("Faculty", ["faculty", "professor", "professors", "prof", "teacher", "teachers", "lecturer", "प्रोफेसर", "शिक्षक", "பேராசிரியர்", "ஆசிரியர்"]),
@@ -237,11 +236,16 @@ def anchor_aspect_by_keywords(text: str, current_aspects: Any = None) -> list[st
                     if aspect_name not in matched_priorities:
                         matched_priorities.append(aspect_name)
                     break
+    return matched_priorities
 
+
+def anchor_aspect_by_keywords(text: str, current_aspects: Any = None) -> list[str]:
+    """Ensure explicit mentions of campus aspect keywords are prioritized as primary aspect(s)."""
+    base_aspects = parse_aspect_list(current_aspects)
+    matched_priorities = detect_explicit_keyword_aspects(text)
     if matched_priorities:
         combined = matched_priorities + [a for a in base_aspects if a not in matched_priorities]
         return combined[:3]
-
     return base_aspects
 
 
@@ -833,16 +837,29 @@ def audit_classification(
     preds = parse_aspect_list(predicted_aspect)
     confs = parse_aspect_list(confirmed_aspect)
 
-    # If primary confirmed matches primary predicted, or any confirmed aspect is in predicted aspects:
-    if any(c in preds for c in confs):
+    primary_pred = preds[0] if preds else ""
+    primary_conf = confs[0] if confs else ""
+    explicit_expected = detect_explicit_keyword_aspects(raw_text)
+    keyword_mismatch = bool(explicit_expected) and (primary_conf not in explicit_expected)
+
+    # Primary aspect must match AND not contradict explicit domain keywords in the query
+    if primary_pred == primary_conf and not keyword_mismatch:
         return 1, ""
 
     clean_pred = ", ".join(preds)
     clean_conf = ", ".join(confs)
 
+    if keyword_mismatch:
+        expected_str = ", ".join(explicit_expected)
+        return (
+            0,
+            f"Selected primary aspect '{primary_conf}' contradicts explicit campus context "
+            f"detected in the query (expected: {expected_str}).",
+        )
+
     fallback_reason = (
         f"Initial AI classified this query as '{clean_pred}', "
-        f"but student verified it belongs to '{clean_conf}'."
+        f"but student selected '{clean_conf}' as the primary aspect."
     )
 
     details_summary = ""

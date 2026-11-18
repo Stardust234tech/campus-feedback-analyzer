@@ -57,6 +57,7 @@ from src.llm_engine import (
     analyze_feedback_multimode,
     anchor_aspect_by_keywords,
     audit_classification,
+    detect_explicit_keyword_aspects,
     get_aspect_followup_questions,
     get_subjects_for_department,
     DEPARTMENT_SUBJECTS,
@@ -954,7 +955,7 @@ def _render_admin_tab() -> None:
                 key="verify_feedback_id",
             )
             current_row = df[df["id"] == selected_id].iloc[0]
-            is_misclassified = not bool(current_row.get("classified_correctly", True))
+            db_misclassified = not bool(current_row.get("classified_correctly", True))
             misclass_reason = str(current_row.get("wrong_classification_reason") or "")
 
             st.markdown(
@@ -964,18 +965,6 @@ def _render_admin_tab() -> None:
                 f"Language: `{current_row.get('language', 'Unknown')}`"
             )
             st.info(f"Student Query: \"{current_row.get('raw_text', '')}\"")
-
-            if is_misclassified:
-                st.warning(
-                    f"Misclassification Alert: This ticket was flagged as wrongly classified by the AI/Student.\n\n"
-                    f"Reason: {misclass_reason}"
-                )
-                ack_misclass = st.checkbox(
-                    "I acknowledge this ticket was flagged as misclassified and confirm approval.",
-                    key=f"ack_misclass_{selected_id}",
-                )
-            else:
-                ack_misclass = True
 
             curr_sent_idx = SENTIMENTS.index(current_row["sentiment"]) if current_row["sentiment"] in SENTIMENTS else 0
             curr_asp_val = current_row["aspect"][0] if isinstance(current_row.get("aspect"), (list, tuple)) and current_row["aspect"] else current_row.get("aspect")
@@ -1020,18 +1009,44 @@ def _render_admin_tab() -> None:
             )
             verified_aspects_all = [new_aspect] + [a for a in new_secondary if a != new_aspect]
 
+            # Live consistency check: flag if selected primary aspect contradicts explicit query keywords
+            explicit_expected = detect_explicit_keyword_aspects(str(current_row.get("raw_text", "")))
+            live_mismatch = bool(explicit_expected) and (new_aspect not in explicit_expected)
+            effective_reason = misclass_reason
+            if live_mismatch:
+                expected_str = ", ".join(explicit_expected)
+                live_msg = (
+                    f"Selected Primary Aspect '{new_aspect}' does not match explicit campus context "
+                    f"detected in the student query (expected: {expected_str})."
+                )
+                effective_reason = f"{misclass_reason} | {live_msg}".strip(" |") if misclass_reason else live_msg
+
+            is_misclassified = db_misclassified or live_mismatch
+            if is_misclassified:
+                st.warning(
+                    f"**Misclassification Alert**: This ticket has a flagged aspect classification mismatch.\n\n"
+                    f"**Reason**: {effective_reason}"
+                )
+                ack_misclass = st.checkbox(
+                    "I acknowledge this ticket was flagged as misclassified and confirm approval.",
+                    key=f"ack_misclass_{selected_id}",
+                )
+            else:
+                ack_misclass = True
+
             if not ack_misclass:
-                st.info("Please check the acknowledgment box above to approve this flagged ticket.")
+                st.info("Please check the acknowledgment box above (or correct the Primary Aspect) to approve this flagged ticket.")
 
             if st.button("Verify & Save", key="verify_feedback_btn", disabled=not ack_misclass):
+                final_classified_ok = 0 if live_mismatch else 1
                 ok = mark_feedback_verified(
                     int(selected_id),
                     verified=True,
                     sentiment=new_sentiment,
                     aspect=verified_aspects_all,
                     urgency=new_urgency,
-                    classified_correctly=1,
-                    wrong_classification_reason=misclass_reason,
+                    classified_correctly=final_classified_ok,
+                    wrong_classification_reason=effective_reason if live_mismatch else misclass_reason,
                 )
                 if ok:
                     st.success(f"Record #{selected_id} verified and synced.")
