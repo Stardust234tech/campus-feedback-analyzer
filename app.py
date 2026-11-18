@@ -148,7 +148,7 @@ def _inject_shadcn_css() -> None:
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
         /* Global typography & background */
-        html, body, [class*="css"], [data-testid="stAppViewContainer"] {
+        html, body, [data-testid="stAppViewContainer"] {
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
             background-color: #09090b !important;
             color: #f4f4f5 !important;
@@ -324,11 +324,21 @@ def _inject_shadcn_css() -> None:
             font-size: 0.875rem !important;
         }
 
-        /* Data tables */
+        /* Data tables: keep overflow visible so fullscreen/search/download toolbar is never clipped */
         div[data-testid="stDataFrame"] {
             border: 1px solid #27272a !important;
             border-radius: 8px !important;
-            overflow: hidden !important;
+            overflow: visible !important;
+        }
+        [data-testid="stElementToolbar"] {
+            z-index: 100 !important;
+            background-color: #18181b !important;
+            border: 1px solid #27272a !important;
+            border-radius: 6px !important;
+        }
+        div[data-testid="stDataFrame"] [data-testid="stElementToolbar"] {
+            opacity: 1 !important;
+            visibility: visible !important;
         }
         </style>
         """,
