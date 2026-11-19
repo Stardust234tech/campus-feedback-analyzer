@@ -826,6 +826,49 @@ def mark_feedback_verified(
     return True
 
 
+def delete_feedback_record(
+    feedback_id: int,
+    *,
+    db_path: str | Path | None = None,
+    chroma_path: str | Path | None = None,
+    collection: Any | None = None,
+    collection_name: str = DEFAULT_COLLECTION_NAME,
+    index_path: str | Path | None = None,
+) -> bool:
+    """Delete a feedback record by ID from SQLite, ChromaDB, and the FAISS index."""
+    if not isinstance(feedback_id, int) or feedback_id <= 0:
+        raise ValueError("feedback_id must be a positive integer.")
+
+    with closing(init_relational_db(db_path=db_path)) as conn:
+        cursor = conn.cursor()
+        existing = cursor.execute("SELECT id FROM feedback WHERE id = ?", (feedback_id,)).fetchone()
+        if existing is None:
+            return False
+        cursor.execute("DELETE FROM feedback WHERE id = ?", (feedback_id,))
+        conn.commit()
+
+    # Delete from ChromaDB if present
+    try:
+        active_collection = (
+            collection
+            if collection is not None
+            else get_chroma_collection(chroma_path=chroma_path, collection_name=collection_name)
+        )
+        del_fn = getattr(active_collection, "delete", None)
+        if callable(del_fn) and int(active_collection.count()) > 0:
+            del_fn(ids=[str(feedback_id)])
+    except Exception:
+        pass
+
+    # Resync FAISS index
+    try:
+        sync_faiss_index_from_db(db_path=db_path, index_path=index_path)
+    except Exception:
+        pass
+
+    return True
+
+
 def predict_aspect_sentiment_knn(
     query_embedding: Sequence[float],
     *,

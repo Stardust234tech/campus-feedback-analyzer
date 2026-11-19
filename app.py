@@ -21,6 +21,7 @@ import streamlit as st
 import streamlit_shadcn_ui as ui
 
 from src.db_manager import (
+    delete_feedback_record,
     get_all_feedback,
     init_relational_db,
     mark_feedback_verified,
@@ -1037,22 +1038,33 @@ def _render_admin_tab() -> None:
             if not ack_misclass:
                 st.info("Please check the acknowledgment box above (or correct the Primary Aspect) to approve this flagged ticket.")
 
-            if st.button("Verify & Save", key="verify_feedback_btn", disabled=not ack_misclass):
-                final_classified_ok = 0 if live_mismatch else 1
-                ok = mark_feedback_verified(
-                    int(selected_id),
-                    verified=True,
-                    sentiment=new_sentiment,
-                    aspect=verified_aspects_all,
-                    urgency=new_urgency,
-                    classified_correctly=final_classified_ok,
-                    wrong_classification_reason=effective_reason if live_mismatch else misclass_reason,
-                )
-                if ok:
-                    st.success(f"Record #{selected_id} verified and synced.")
-                    st.rerun()
-                else:
-                    st.error(f"Record #{selected_id} not found.")
+            v_btn_col1, v_btn_col2 = st.columns([1, 1])
+            with v_btn_col1:
+                if st.button("Verify & Save", key="verify_feedback_btn", disabled=not ack_misclass):
+                    final_classified_ok = 0 if live_mismatch else 1
+                    ok = mark_feedback_verified(
+                        int(selected_id),
+                        verified=True,
+                        sentiment=new_sentiment,
+                        aspect=verified_aspects_all,
+                        urgency=new_urgency,
+                        classified_correctly=final_classified_ok,
+                        wrong_classification_reason=effective_reason if live_mismatch else misclass_reason,
+                    )
+                    if ok:
+                        st.success(f"Record #{selected_id} verified and synced.")
+                        st.rerun()
+                    else:
+                        st.error(f"Record #{selected_id} not found.")
+
+            with v_btn_col2:
+                if st.button("Delete Record", key="delete_feedback_btn", help=f"Permanently remove Ticket #{selected_id} from SQLite, ChromaDB, and FAISS."):
+                    deleted = delete_feedback_record(int(selected_id))
+                    if deleted:
+                        st.success(f"Record #{selected_id} deleted permanently.")
+                        st.rerun()
+                    else:
+                        st.error(f"Record #{selected_id} not found.")
 
     st.divider()
 
