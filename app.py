@@ -42,7 +42,6 @@ from src.evaluation import (
     load_labelled_dataset,
 )
 from src.jev_engine import (
-    DEFAULT_JEV_ENDPOINT,
     DEFAULT_OPENCODE_ENDPOINT,
     analyze_feedback_jev,
 )
@@ -831,46 +830,6 @@ def _render_admin_tab() -> None:
 
     records = get_all_feedback()
     df = pd.DataFrame(records) if records else pd.DataFrame()
-
-    # Optional Cloud Configuration
-    with st.expander("Cloud API Configuration (Optional)", expanded=False):
-        st.caption("Configure optional cloud routing endpoints and credentials.")
-        load_dotenv()
-        cfg_c1, cfg_c2 = st.columns(2)
-        with cfg_c1:
-            env_key = os.getenv("JEV_API_KEY") or os.getenv("OPENCODE_API_KEY") or ""
-            jev_key = st.text_input(
-                "Override JEV API Key (Optional):",
-                value="",
-                type="password",
-                key="admin_jev_api_key_input",
-                placeholder="Configured in .env" if env_key else "Enter API key",
-                help="OpenCode / TypeSafe AI API key.",
-            )
-            if jev_key and jev_key.strip():
-                st.session_state["jev_api_key"] = jev_key.strip()
-            elif env_key:
-                st.session_state["jev_api_key"] = env_key.strip()
-        with cfg_c2:
-            endpoint_choice = st.selectbox(
-                "API Endpoint:",
-                options=[
-                    DEFAULT_OPENCODE_ENDPOINT,
-                    DEFAULT_JEV_ENDPOINT,
-                    "Custom",
-                ],
-                index=0,
-                key="admin_jev_endpoint_select",
-            )
-            if endpoint_choice == "Custom":
-                custom_endpoint = st.text_input(
-                    "Custom Endpoint URL:",
-                    value=st.session_state.get("jev_endpoint") or DEFAULT_OPENCODE_ENDPOINT,
-                    key="admin_custom_jev_endpoint",
-                )
-                st.session_state["jev_endpoint"] = custom_endpoint
-            else:
-                st.session_state["jev_endpoint"] = endpoint_choice
 
     # 1. KPI Overview & Charts
     if df.empty:
