@@ -35,6 +35,40 @@ from src.db_manager import (
     sync_faiss_index_from_db,
 )
 from src.embedding_engine import get_embedding
+from src.llm_engine import CAMPUS_DEPARTMENTS
+
+
+SEED_STUDENT_NAMES = [
+    "Aarav Sharma", "Priya Sundaram", "Karthik Raja", "Ananya Iyer", "Rohan Verma",
+    "Sneha Mukherjee", "Vigneshwaran K", "Divya Nair", "Sai Teja", "Aditi Patel",
+    "Harish Kumar", "Meera Krishnan", "Rahul Deshmukh", "Pooja Reddy", "Abhishek Gupta",
+    "Deepika Balasubramanian", "Gautam Sen", "Kavya Murthy", "Arjun Srinivasan", "Ritu Joshi",
+    "Naveen Raj", "Tanvi Kulkarni", "Manoj Prabhakar", "Swati Bhatt", "Siddharth Menon",
+    "Ankita Roy", "Suresh Kumar", "Bhavna Mishra", "Vikram Rathore", "Shreya Natarajan",
+    "Pradeep Varma", "Nisha Agarwal", "Dinesh Karthik", "Sandhya Ramesh", "Manish Pandey",
+    "Varsha Pillai", "Akash Tiwari", "Ishita Sengupta", "Tarun Reddy", "Preeti Das",
+    "Rajesh Kannan", "Geetha Sundar", "Surya Narayan", "Shruti Hegde", "Vishal Chawla",
+    "Keerthi Vasan", "Ashwin Kumar", "Pavithra Sekar", "Nikhil Bansal", "Rashmi Rao",
+    "Hariprasad S", "Sowmya Raman", "Jitin George", "Nehal Shah", "Ajay Dev",
+    "Madhavi Latha", "Girish Nambiar", "Aparna Venkat", "Kishore Kumar", "Monika Sethi",
+    "Senthil Nathan", "Leela Prasad", "Vijay Raghavan", "Tejaswini Patil", "Anand Swaminathan",
+    "Rupali Ghosh", "Kalyan Chakravarthy", "Hemalatha R", "Sachin Patil", "Amrita Kaur",
+    "Bharathwaj S", "Shalini Mohan", "Raghavendra Rao", "Usha Nandhini", "Kiran Mai",
+    "Chaitanya Krishna", "Archana Swamy"
+]
+
+SEED_ASPECT_FACILITIES = {
+    "Food": ("Central Dining Hall", "Food & Mess Services"),
+    "Hostel": ("Hostel Block B", "Hostel Facilities"),
+    "Academics": ("Tech Park Academic Block", "Academic Curriculum"),
+    "Faculty": ("Faculty Wing Block 1", "Faculty & Teaching"),
+    "Infrastructure": ("Campus Main Infrastructure", "Campus Facilities"),
+    "Electrical & Plumbing": ("Utility & Maintenance Wing", "Electrical & Maintenance"),
+    "Internet & IT": ("Campus Wi-Fi & IT Center", "Network & IT Support"),
+    "Library": ("Central University Library", "Library Resources"),
+    "Transport": ("University Bus Terminal", "Campus Transportation"),
+    "Admin & Accounts": ("Administrative Office Counter 4", "Accounts & Finance"),
+}
 
 
 REFERENCE_RECORDS: list[dict[str, Any]] = [
@@ -490,10 +524,17 @@ def seed_reference_data(db_path: str | Path | None = None, index_path: str | Pat
             "theme": item["theme"],
             "engine": "verified_reference",
         }
+        student_name = SEED_STUDENT_NAMES[(i - 1) % len(SEED_STUDENT_NAMES)]
+        roll_no = f"RA241100301{100 + i:04d}"
+        dept = CAMPUS_DEPARTMENTS[(i - 1) % len(CAMPUS_DEPARTMENTS)]
+        facility, category = SEED_ASPECT_FACILITIES.get(item["aspect"], ("Campus Facility", item["aspect"]))
+
         details = {
-            "Verification Source": "Verified Reference Ground Truth",
-            "Dialect/Language Code": item["language"],
-            "Target Aspect": item["aspect"],
+            "Campus Facility": facility,
+            "Feedback Category": category,
+            "Academic Year": "2024-2025",
+            "Submission Mode": "Student Portal",
+            "Language Code": item["language"],
         }
 
         row_id = store_feedback(
@@ -501,9 +542,9 @@ def seed_reference_data(db_path: str | Path | None = None, index_path: str | Pat
             item["language"],
             ai_json,
             embedding,
-            name="Ground Truth Verifier",
-            roll_number=f"REF-{i:03d}",
-            department="Campus Administration",
+            name=student_name,
+            roll_number=roll_no,
+            department=dept,
             details=details,
             human_verified=1,
             classified_correctly=1,
