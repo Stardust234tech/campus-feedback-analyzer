@@ -451,6 +451,7 @@ def evaluate_engine(
                 clean_text,
                 api_key=api_key,
                 endpoint=endpoint,
+                exclude_text=clean_text,
             )
         else:
             from src.llm_engine import analyze_feedback_multimode

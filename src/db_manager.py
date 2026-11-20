@@ -875,6 +875,8 @@ def predict_aspect_sentiment_knn(
     k: int = 5,
     db_path: str | Path | None = None,
     index_path: str | Path | None = None,
+    exclude_text: str | None = None,
+    exclude_ids: Sequence[int] | None = None,
 ) -> dict[str, Any] | None:
     """Predict aspect and sentiment using k-NN majority voting over verified reference feedback.
 
@@ -886,6 +888,8 @@ def predict_aspect_sentiment_knn(
         k: Number of nearest verified neighbors to consider.
         db_path: Optional path to SQLite DB.
         index_path: Optional path to FAISS index.
+        exclude_text: Optional text string to exclude from candidate neighbors (prevents evaluation self-leakage).
+        exclude_ids: Optional sequence of feedback record IDs to exclude from retrieval.
 
     Returns:
         Dict containing predicted 'aspect', 'sentiment', 'confidence', and 'neighbors',
@@ -908,13 +912,23 @@ def predict_aspect_sentiment_knn(
     if faiss_idx.ntotal == 0:
         return None
 
-    # Filter to human-verified reference records
+    # Filter to human-verified reference records and apply self-leakage exclusions
+    excluded_id_set = {int(i) for i in (exclude_ids or []) if isinstance(i, (int, str)) and str(i).isdigit()}
+    norm_exclude_text = str(exclude_text).strip().lower() if exclude_text else None
+
     with closing(init_relational_db(db_path=db_path)) as conn:
         cursor = conn.cursor()
         candidate_rows = cursor.execute(
-            "SELECT id FROM feedback WHERE human_verified = 1 AND classified_correctly = 1"
+            "SELECT id, raw_text FROM feedback WHERE human_verified = 1 AND classified_correctly = 1"
         ).fetchall()
-        candidate_ids = [int(r["id"]) for r in candidate_rows]
+        candidate_ids = []
+        for r in candidate_rows:
+            rid = int(r["id"])
+            if rid in excluded_id_set:
+                continue
+            if norm_exclude_text and str(r["raw_text"]).strip().lower() == norm_exclude_text:
+                continue
+            candidate_ids.append(rid)
 
     if not candidate_ids:
         return None
@@ -932,13 +946,15 @@ def predict_aspect_sentiment_knn(
     with closing(init_relational_db(db_path=db_path)) as conn:
         cursor = conn.cursor()
         for score, row_id in zip(distances[0], indices[0]):
-            if row_id == -1:
+            if row_id == -1 or int(row_id) in excluded_id_set:
                 continue
             row = cursor.execute(
                 "SELECT id, raw_text, language, aspect, aspects, sentiment, urgency FROM feedback WHERE id = ?",
                 (int(row_id),),
             ).fetchone()
             if row:
+                if norm_exclude_text and str(row["raw_text"]).strip().lower() == norm_exclude_text:
+                    continue
                 sim = float(max(0.0, min(1.0, score)))
                 row_keys = row.keys()
                 raw_asp = row["aspects"] if "aspects" in row_keys and row["aspects"] else row["aspect"]

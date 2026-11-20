@@ -909,6 +909,8 @@ def predict_hybrid_pipeline(
     use_knn: bool = True,
     k: int = 3,
     knn_threshold: float = 0.65,
+    exclude_text: str | None = None,
+    exclude_ids: Any = None,
 ) -> dict[str, Any]:
     """Execute the full end-to-end production hybrid classification pipeline.
 
@@ -938,7 +940,9 @@ def predict_hybrid_pipeline(
                 query_vector,
                 k=k,
                 db_path=db_path,
-                chroma_path=chroma_path,
+                index_path=chroma_path,
+                exclude_text=exclude_text or clean_text,
+                exclude_ids=exclude_ids,
             )
         except Exception:
             knn_pred = None
