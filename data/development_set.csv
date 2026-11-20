@@ -1,0 +1,71 @@
+raw_text,language,sentiment,aspect,urgency,theme
+The hostel Wi-Fi has been completely down for three days before final exams.,en,Negative,"[""Hostel"", ""Internet & IT""]",High,Restore hostel Wi-Fi connectivity
+The new data structures lectures are very clear and engaging.,en,Positive,"[""Faculty"", ""Academics""]",Low,Continue effective teaching methods
+The mess lunch had hair in the curry and the dining tables were dirty.,en,Negative,"[""Food"", ""Hostel""]",High,Enforce mess hygiene standards
+The library air conditioning keeps the reading hall comfortable during afternoons.,en,Positive,"[""Library"", ""Electrical & Plumbing""]",Low,Maintain library cooling system
+The scholarship office confirmed receipt of my application form.,en,Neutral,"[""Admin & Accounts""]",Low,Acknowledge scholarship form receipt
+The route 4 campus bus arrived 45 minutes late today.,en,Negative,"[""Transport""]",Medium,Ensure timely campus buses
+The physics laboratory equipment and multimeters work reliably.,en,Positive,"[""Infrastructure"", ""Academics""]",Low,Maintain laboratory apparatus
+Water leakage from the ceiling fan in hostel block B room 104.,en,Negative,"[""Hostel"", ""Electrical & Plumbing""]",High,Fix hostel room ceiling leak
+The student council uploaded the annual sports festival schedule.,en,Neutral,"[""Admin & Accounts"", ""Infrastructure""]",Low,Publish sports fest timetable
+The professor took extra tutorial sessions to resolve our homework queries.,en,Positive,"[""Faculty"", ""Academics""]",Low,Appreciate faculty tutorial help
+हॉस्टल के बाथरूम में पिछले दो दिनों से पानी नहीं आ रहा है।,hi,Negative,"[""Hostel"", ""Electrical & Plumbing""]",High,Restore hostel water supply
+प्रोफेसर ने कठिन विषयों को बहुत सरल उदाहरणों से समझाया।,hi,Positive,"[""Faculty"", ""Academics""]",Low,Appreciate clear classroom teaching
+मेस का खाना बहुत बासी और ठंडा था जिससे कई छात्रों की तबीयत खराब हो गई।,hi,Negative,"[""Food"", ""Hostel""]",High,Improve mess food freshness
+कैंपस की मुख्य सड़क पर रात में स्ट्रीट लाइट काम नहीं कर रही है।,hi,Negative,"[""Infrastructure"", ""Electrical & Plumbing""]",Medium,Repair campus street lighting
+परीक्षा पंजीकरण की अंतिम तिथि सूचना पट्ट पर जारी कर दी गई है।,hi,Neutral,"[""Admin & Accounts"", ""Academics""]",Low,Publish exam registration schedule
+कॉलेज बस समय पर नहीं आ रही है और बहुत भीड़ रहती है।,hi,Negative,"[""Transport""]",High,Improve college bus scheduling
+कंप्यूटर लैब में सभी सिस्टम और इंटरनेट बहुत तेजी से चल रहे हैं।,hi,Positive,"[""Internet & IT"", ""Infrastructure""]",Low,Maintain computer lab network
+हॉस्टल के कमरे में पंखा बहुत धीमी गति से चल रहा है और शोर करता है।,hi,Negative,"[""Hostel"", ""Electrical & Plumbing""]",Medium,Repair noisy hostel fan
+लाइब्रेरी में नई संदर्भ पुस्तकें और शांतिपूर्ण माहौल बहुत अच्छा है।,hi,Positive,"[""Library"", ""Infrastructure""]",Low,Praise quiet library environment
+फीस काउंटर से चालान और रसीद प्राप्त कर ली गई है।,hi,Neutral,"[""Admin & Accounts""]",Low,Acknowledge fee receipt collection
+பேராசிரியர்கள் பாடங்களை மிகவும் தெளிவாகவும் பொறுமையாகவும் கற்பிக்கிறார்கள்.,ta,Positive,"[""Faculty"", ""Academics""]",Low,Praise patient faculty teaching
+கல்லூரி உணவகத்தில் உணவு சுவையாகவும் சுகாதாரமாகவும் இல்லை.,ta,Negative,"[""Food""]",High,Improve canteen food hygiene
+விடுதி அறைகளில் மின்விசிறி பழுதாகி வெப்பம் அதிகமாக உள்ளது.,ta,Negative,"[""Hostel"", ""Electrical & Plumbing""]",Medium,Repair faulty hostel fans
+நூலகத்தில் புதிய பாடப்புத்தகங்கள் மற்றும் இணைய வசதி மிகவும் பயனுள்ளதாக உள்ளது.,ta,Positive,"[""Library"", ""Internet & IT""]",Low,Maintain library books and internet
+கட்டண ரசீது நிர்வாக அலுவலகத்தில் இன்று வழங்கப்பட்டது.,ta,Neutral,"[""Admin & Accounts""]",Low,Issue fee payment receipts
+கல்லூரி பேருந்து சரியான நேரத்திற்கு வராமல் தாமதமாகிறது.,ta,Negative,"[""Transport""]",High,Resolve bus delay issues
+ஆய்வகத்தில் கணினி நெட்வொர்க் மற்றும் இணைய வேகம் சீராக உள்ளது.,ta,Positive,"[""Internet & IT"", ""Infrastructure""]",Low,Maintain lab internet speed
+விடுதி குளியலறை குழாயில் தண்ணீர் கசிவு ஏற்படுகிறது.,ta,Negative,"[""Hostel"", ""Electrical & Plumbing""]",High,Fix hostel bathroom tap leak
+தேர்வு முடிவுகள் மற்றும் மதிப்பெண் பட்டியல் இணையதளத்தில் வெளியிடப்பட்டுள்ளது.,ta,Neutral,"[""Academics"", ""Admin & Accounts""]",Low,Publish exam score sheets
+ஆசிரியர் சந்தேகங்களை பொறுமையாக விளக்கி புரிய வைத்தார்.,ta,Positive,"[""Faculty"", ""Academics""]",Low,Appreciate teacher doubt clearing
+"mess me khana bilkul acha nhi hain, roti bohot tight hai.",he,Negative,"[""Food"", ""Hostel""]",High,Improve mess food quality
+hostel bathroom me paani bilkul nahi aa raha hai.,he,Negative,"[""Hostel"", ""Electrical & Plumbing""]",High,Restore hostel water supply
+professors bohot acha padhate hain aur doubt solve karte hain.,he,Positive,"[""Faculty"", ""Academics""]",Low,Appreciate good professor teaching
+classroom ka projector aur fan dono kharab hai.,he,Negative,"[""Infrastructure"", ""Electrical & Plumbing""]",Medium,Repair classroom projector and fan
+exam form admin counter pe jama kar diya hai.,he,Neutral,"[""Admin & Accounts"", ""Academics""]",Low,Submit exam registration form
+college bus roz late aati hai subah lecture miss ho jata hai.,he,Negative,"[""Transport"", ""Academics""]",High,Punctual morning bus service
+digital library ka access aur ac hall bohot shaant hai.,he,Positive,"[""Library"", ""Electrical & Plumbing""]",Low,Maintain quiet library facility
+hostel wifi speed bohot slow hai assignments submit nahi ho rahe.,he,Negative,"[""Hostel"", ""Internet & IT""]",High,Boost hostel wifi speed
+scholarship verification letter mil gaya hai office se.,he,Neutral,"[""Admin & Accounts""]",Low,Confirm scholarship document issuance
+lab assistants practicals me bohot ache se help karte hain.,he,Positive,"[""Faculty"", ""Academics""]",Low,Acknowledge lab assistant guidance
+"sapadu romba mosam, mess la hygienic ille.",te,Negative,"[""Food"", ""Hostel""]",High,Improve mess food hygiene
+"hostel room la thanni varala, two days ah romba kashtam.",te,Negative,"[""Hostel"", ""Electrical & Plumbing""]",High,Restore hostel water supply
+"professors romba nalla teach panranga, concepts clear ah puriyuthu.",te,Positive,"[""Faculty"", ""Academics""]",Low,Appreciate faculty teaching methods
+"library wifi romba slow ah irukku, speed increase panna nalla irukkum.",te,Negative,"[""Library"", ""Internet & IT""]",Medium,Upgrade library wifi speed
+fee receipt admin office la submit panniyachu.,te,Neutral,"[""Admin & Accounts""]",Low,Submit admin fee receipt
+college bus stop la romba neram wait panna vendi irukku.,te,Negative,"[""Transport""]",High,Fix campus bus waiting times
+computer lab machines romba fast ah work aaguthu.,te,Positive,"[""Internet & IT"", ""Infrastructure""]",Low,Maintain fast lab computers
+"hostel room fan odanjuduchu, sound adhigama varuthu.",te,Negative,"[""Hostel"", ""Electrical & Plumbing""]",Medium,Repair broken hostel fan
+hall ticket download link portal la open aaiduchu.,te,Neutral,"[""Admin & Accounts"", ""Academics""]",Low,Access exam hall tickets
+faculty romba friendly ah guide panranga project ku.,te,Positive,"[""Faculty"", ""Academics""]",Low,Appreciate friendly project guidance
+The lecture hall smartboard and ceiling projector are not working properly during classes.,en,Negative,"[""Classroom"", ""Infrastructure""]",Medium,Fix classroom presentation equipment
+"कक्षा 304 के पंखे और प्रोजेक्टर खराब हैं, पढ़ाई में बहुत असुविधा हो रही है।",hi,Negative,"[""Classroom"", ""Electrical & Plumbing""]",Medium,Repair classroom fans and projector
+"வகுப்பறையில் உள்ள புரொஜெக்டர் மற்றும் மின்விசிறி வேலை செய்யவில்லை, பாடம் கவனிக்க முடியவில்லை.",ta,Negative,"[""Classroom"", ""Electrical & Plumbing""]",Medium,Restore classroom facilities
+Classroom me projector chalu nahi ho raha hai aur bench bhi tooti hui hai.,he,Negative,"[""Classroom"", ""Infrastructure""]",Medium,Repair classroom projector and benches
+"Classroom la projector work aagala, fan kooda romba slow ah irukku.",te,Negative,"[""Classroom"", ""Electrical & Plumbing""]",Medium,Fix classroom projector and fan
+The gym equipment is rusted and several treadmills have been out of order for weeks.,en,Negative,"[""Sports & Gymnasium"", ""Infrastructure""]",Medium,Repair gym workout machines
+"कॉलेज जिम की ट्रेडमिल और डम्बल खराब हालत में हैं, कई मशीनें टूटी हुई हैं।",hi,Negative,"[""Sports & Gymnasium"", ""Infrastructure""]",Medium,Maintain sports gym equipment
+ஜிம்மில் உள்ள டிரெட்மில் மற்றும் உடற்பயிற்சி கருவிகள் பழுதடைந்து கிடக்கின்றன.,ta,Negative,"[""Sports & Gymnasium"", ""Infrastructure""]",Medium,Service gymnasium equipment
+Gym ki treadmill kharab padi hai aur badminton court ki net bhi phati hui hai.,he,Negative,"[""Sports & Gymnasium"", ""Infrastructure""]",Medium,Fix gym treadmill and court net
+"Gym la equipments lam broken ah irukku, treadmill work aagala.",te,Negative,"[""Sports & Gymnasium"", ""Infrastructure""]",Medium,Repair gym fitness equipment
+The campus health center lacked emergency first aid medicines and no doctor was available at night.,en,Negative,"[""Medical & Health"", ""Admin & Accounts""]",High,Provide medical supplies and doctor
+कैंपस डिस्पेंसरी में प्राथमिक चिकित्सा की दवाइयां उपलब्ध नहीं हैं और डॉक्टर समय पर नहीं मिलते।,hi,Negative,"[""Medical & Health"", ""Admin & Accounts""]",High,Stock campus clinic medicines
+"மருத்துவ மையத்தில் அவசர முதலுதவி மருந்துகள் இல்லை, மருத்துவர் இரவு நேரங்களில் வருவதில்லை.",ta,Negative,"[""Medical & Health"", ""Admin & Accounts""]",High,Ensure doctor and emergency medicines
+Campus clinic me zaruri dawaaiyan nahi hain aur raat me doctor available nahi rehte.,he,Negative,"[""Medical & Health"", ""Admin & Accounts""]",High,Stock dispensary medicines and doctor
+"Health center la emergency medicine ethuvum illa, doctor kooda time ku varala.",te,Negative,"[""Medical & Health"", ""Admin & Accounts""]",High,Provide emergency medical service
+The streetlights near the back campus gate are broken and security guards are not present at night.,en,Negative,"[""Security & Safety"", ""Electrical & Plumbing""]",High,Enhance night gate security and lighting
+हॉस्टल के पीछे वाली सड़क पर स्ट्रीट लाइट बंद हैं और रात में कोई सुरक्षा गार्ड नहीं रहता।,hi,Negative,"[""Security & Safety"", ""Electrical & Plumbing""]",High,Repair lights and deploy security guards
+"பின்பக்க கேட் பகுதியில் தெருவிளக்குகள் எரியவில்லை மற்றும் இரவு நேர காவலாளிகள் இல்லை, பாதுகாப்பு குறைவாக உள்ளது.",ta,Negative,"[""Security & Safety"", ""Electrical & Plumbing""]",High,Improve campus gate night security
+"Campus back gate pe light kharab hai aur security guard bhi raat ko duty pe nahi hota, safety risk hai.",he,Negative,"[""Security & Safety"", ""Electrical & Plumbing""]",High,Ensure security guards and gate lights
+"Back gate kitta street light eriyala, security guards yaarum illa night time la.",te,Negative,"[""Security & Safety"", ""Electrical & Plumbing""]",High,Restore streetlights and gate security

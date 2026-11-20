@@ -32,6 +32,8 @@ from src.db_manager import (
 )
 from src.embedding_engine import DEFAULT_EMBEDDING_MODEL, get_embedding
 from src.evaluation import (
+    DEFAULT_DEV_DATASET_PATH,
+    DEFAULT_HELD_OUT_DATASET_PATH,
     DEFAULT_TEST_DATASET_PATH,
     clear_eval_cache,
     compare_engines_evaluation,
@@ -1122,7 +1124,31 @@ def _render_admin_tab() -> None:
             help="Reuses saved predictions so repeated tests spend 0 API calls.",
         )
 
-    combined_dataset = get_combined_evaluation_dataset(include_verified_db=include_db)
+    dataset_choice = st.radio(
+        "Benchmark Dataset Source:",
+        options=[
+            "Development Set (Tuning & Validation Set)",
+            "Held-Out Test Set (Independent Test Benchmark)",
+        ],
+        index=0,
+        horizontal=True,
+        key="eval_dataset_choice",
+        help="Switch between the internal development set and the independent held-out test set.",
+    )
+
+    if "Held-Out" in dataset_choice:
+        chosen_csv_path = DEFAULT_HELD_OUT_DATASET_PATH
+        if not chosen_csv_path.exists():
+            st.warning(
+                "Held-Out Test Set file (`data/held_out_test.csv`) not found yet. "
+                "Generate it using the provided guidelines and place it at `data/held_out_test.csv`. "
+                "Temporarily using the Development Set."
+            )
+            chosen_csv_path = DEFAULT_DEV_DATASET_PATH if DEFAULT_DEV_DATASET_PATH.exists() else DEFAULT_TEST_DATASET_PATH
+    else:
+        chosen_csv_path = DEFAULT_DEV_DATASET_PATH if DEFAULT_DEV_DATASET_PATH.exists() else DEFAULT_TEST_DATASET_PATH
+
+    combined_dataset = get_combined_evaluation_dataset(csv_path=chosen_csv_path, include_verified_db=include_db)
     total_dataset_rows = len(combined_dataset)
 
     slider_col1, slider_col2 = st.columns([2, 1])
@@ -1136,7 +1162,7 @@ def _render_admin_tab() -> None:
             help="Evaluates a balanced multilingual sample across English, Hindi, Tamil, Hinglish, and Tanglish.",
         )
     with slider_col2:
-        base_count = len(load_labelled_dataset())
+        base_count = len(load_labelled_dataset(chosen_csv_path))
         st.caption(f"Total available: **{total_dataset_rows} samples**\n(Base: {base_count} | DB Verified: {total_dataset_rows - base_count})")
 
     cache_info = load_eval_cache()

@@ -22,7 +22,9 @@ from sklearn.preprocessing import MultiLabelBinarizer
 
 from src.llm_engine import ASPECTS, parse_aspect_list
 
-DEFAULT_TEST_DATASET_PATH = Path("data/human_labelled_test.csv")
+DEFAULT_DEV_DATASET_PATH = Path("data/development_set.csv")
+DEFAULT_HELD_OUT_DATASET_PATH = Path("data/held_out_test.csv")
+DEFAULT_TEST_DATASET_PATH = DEFAULT_DEV_DATASET_PATH if DEFAULT_DEV_DATASET_PATH.exists() else Path("data/human_labelled_test.csv")
 DEFAULT_EVAL_CACHE_PATH = Path("data/jev_eval_cache.json")
 REQUIRED_DATASET_COLUMNS = ("raw_text", "language", "sentiment", "aspect")
 
